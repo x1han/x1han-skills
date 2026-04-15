@@ -129,6 +129,7 @@ Do not use this skill for:
 - Commit the software repository layer for shipped code, tracked tests, packaging, public docs, and release-facing files.
 - Commit the workspace layer for plans, specs, notes, workspace layout, outer instruction files, and local-only ignore rules.
 - If a task changes both layers, commit the software layer first, then the workspace layer.
+- If a test, validation harness, or benchmark should keep local history without becoming publication content, move it into the workspace layer (for example `workflow/validation/`) instead of tracking it in the software repository and trying to suppress it at push time.
 
 ## Common mistakes
 
