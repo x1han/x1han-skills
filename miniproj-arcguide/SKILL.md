@@ -23,6 +23,7 @@ Prefer the smallest durable project structure that keeps shipped software, local
 
 2. **Git boundaries stay explicit**
    - If both a workspace layer and a software-repository layer exist, they must have distinct responsibilities.
+   - The workspace layer is the correct home for durable local-only material that should keep local history without entering publication history.
    - The software repository layer owns remotes, branches, releases, and software worktrees.
    - If both layers change, commit the software layer first, then the workspace layer.
 
@@ -92,6 +93,7 @@ Use these as the default portable rule bundle for layered projects, and propagat
 
 7. **Durable shared context stays outside disposable worktrees**
    - Keep shared local plans, specs, notes, and workflow state outside software worktrees so cleanup is safe and predictable.
+   - Do not treat `.gitignore` inside the software repository as a substitute for separating local archival material from publication-bound material.
 
 ## When to use
 
