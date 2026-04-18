@@ -7,27 +7,34 @@ description: Use when building or revising scientific manuscript citations with 
 
 ## Overview
 
-Use this skill when you need to support scientific manuscript prose with real literature using the `consensus` MCP. This skill extends **scientific-writing** and adds a structured, per-manuscript citation state model so that section-by-section citation work does not create duplicated references or unstable numbering.
+Use this skill to map manuscript claims to real literature from `consensus` MCP while keeping one manuscript-level citation state.
+
+**Required dependency:** use `consensus` MCP for literature retrieval and claim support review.
+**Required companion skill:** use `claude-scientific-writer:scientific-writing` when mapped evidence needs to be turned into polished manuscript prose.
 
 Core principles:
 - **Citations attach to claims, not paragraphs.**
 - **Paper identity is global within a manuscript.**
 - **Reference numbers attach to papers, not sections.**
-- **Repeated use of one paper is stored as repeated support/occurrence, not duplicated references.**
-- **SQLite is the manuscript citation source of truth; markdown exports are views, not authorities.**
-
-If you cite first and analyze later, numbering drifts, support becomes vague, and later reordering becomes unstable.
+- **Support is tiered: `abstract_supported`, `fulltext_supported`, and `insufficient_no_fulltext` are distinct states.**
+- **Final manuscript citations must resolve to journal articles.**
+- **Every mapped claim must record manuscript text span ↔ evidence span ↔ source type.**
+- **Repeated use of one paper creates repeated support/occurrence rows, not duplicate references.**
+- **SQLite is authoritative; markdown exports are inspection views.**
+- **Unresolved insufficient support blocks final insertion.**
+- **After insertion, audit adjacent citation overlap; split by default unless the sentences belong to the same claim chain.**
 
 ## When to Use
 
 Use when:
-- a manuscript section needs real citations from peer-reviewed literature
-- a user asks you to use consensus MCP for a paragraph, section, or full manuscript
+- a manuscript section or claim set needs real citations from peer-reviewed literature
 - you are rebuilding unstable in-text references
 - you need claim-level provenance **and** stable document-level numbering
-- the same papers may recur across Introduction / Results / Discussion / Methods and must reuse one reference number within the same manuscript
+- the same papers may recur across sections and must reuse one reference number within the same manuscript
+- you need manuscript-wide citation state, evidence gating, and overlap audit for already-scoped text
 
 Do not use this as a shortcut for dumping 2-5 references at the end of a paragraph.
+Do not use this skill as the primary workflow for expanding a results-only draft into full Introduction or Discussion sections; use `results-to-introduction-discussion` for that orchestration.
 
 ## Required Workflow
 
@@ -42,23 +49,19 @@ This database is manuscript-specific, not global across projects or papers.
 
 ### 2. Audit the text sentence by sentence
 
-Before searching, split the target passage into sentence-level claim units.
+Split the target passage into sentence-level claim units.
 
 For each sentence, decide:
-- does it need citation?
-- what type of claim is it?
-  - background
-  - method support
-  - benchmark/tool support
-  - disease biology
-  - interpretation
-  - mechanistic context
-  - limitation/future direction
-- is it one standalone claim, or tightly coupled to the next sentence?
+- whether it needs citation
+- a support-review-oriented claim label suitable for the manuscript domain
+- whether it is standalone or tightly coupled to the next sentence
+- the exact manuscript text span needing support
+- whether it belongs to a same-claim chain with the next sentence
+- whether abstract-level support is likely to be enough
 
-Default rule: work at sentence level. Merge adjacent sentences only when they express one clearly unified claim supported by the same source.
+Default: work at sentence level. Merge adjacent sentences only when they form one claim chain with one evidence basis. If adjacent sentences perform different claim functions, plan to split citations unless review shows the same papers directly support both.
 
-Store these units in the manuscript database as claims before assigning any citation numbers.
+Store claim units before assigning citation numbers.
 
 ### 3. Search for the claim, not the paragraph topic
 
@@ -66,9 +69,7 @@ Write one focused query per citation-worthy claim.
 
 Examples:
 - Good: `nanopore direct RNA sequencing 5 prime truncation transcript boundary uncertainty`
-- Good: `COPD oxidative stress epithelial injury endoplasmic reticulum stress review`
 - Bad: `COPD transcriptomics`
-- Bad: `papers for this paragraph`
 
 ### 4. Run consensus deliberately
 
@@ -76,12 +77,18 @@ Example tool call shape:
 - `mcp__consensus__search({"query": "nanopore direct RNA sequencing 5 prime truncation transcript boundary uncertainty"})`
 
 Rules:
-- review multiple returned papers when possible
-- prefer direct support over merely related papers
-- prefer primary sources for technical/method claims when available
-- prefer reviews for broad background claims when appropriate
+- review multiple papers when possible
+- prefer direct support over relatedness
+- prefer primary sources for technical/method claims
+- prefer reviews for broad background claims
 - prefer disease-specific evidence for disease-specific sentences
-- if support is broader than the sentence, record that caution explicitly
+- record caution when support is broader than the sentence
+- classify each claim-paper relationship as exactly one of:
+  - `abstract_supported`
+  - `fulltext_supported`
+  - `insufficient_no_fulltext`
+- if the claim is stronger than the abstract/summary can support, do **not** treat it as supported
+- if stronger evidence is needed and adequate full text is unavailable, ask the user for the relevant passage, PDF, screenshot, or copied text before final insertion
 
 ### 5. Normalize paper identity before assigning any numbers
 
@@ -109,16 +116,26 @@ This row must include:
 - `claim_id`
 - `paper_id`
 - `search_id`
+- `support_state`
+- `source_type`
+- `manuscript_text_span`
+- `evidence_span`
 - `cite_reason`
 - `evidence_snippet`
 - `caution_note`
 - `selection_order`
 - `is_primary`
+- `is_journal_article`
+- `eligible_for_final_citation`
+- `fulltext_needed`
+- `insufficient_reason`
 
 Important:
-- the **same paper may support multiple claims**
-- this repeated use should create multiple `claim_support` rows
-- repeated claim support is **not** a duplicate reference
+- the same paper may support multiple claims
+- repeated support creates multiple `claim_support` rows, not duplicate references
+- `support_state` is per claim-paper relationship, not per paper
+- `source_type` identifies where support came from, e.g. `consensus_abstract`, `pubmed_abstract`, or `publisher_fulltext`
+- if `support_state = insufficient_no_fulltext`, set `eligible_for_final_citation = false` and record what stronger evidence is missing
 
 ### 7. Assign reference numbers only at the document level
 
@@ -126,18 +143,23 @@ After claim mapping is stable, assign reference numbers from the manuscript data
 
 Rules:
 1. a paper gets at most **one** `reference_number` within a manuscript
-2. if a `paper_id` already has a reference number, reuse it everywhere
-3. only assign a new number when a genuinely new paper enters the manuscript source set
-4. citation numbering must be driven from the database, never from section-local files
+2. reuse an existing `reference_number` whenever the `paper_id` is already known
+3. assign a new number only when a genuinely new paper enters the manuscript source set
+4. drive numbering from the database, never from section-local files
+5. only journal-article-eligible papers should proceed to final numbered manuscript references
+6. non-journal sources may inform search or verification, but must not appear in the final manuscript citation set
 
 ### 8. Insert citations into prose from the database state
 
-When inserting citations into the manuscript:
-- resolve each claim's cited papers to their existing `reference_number`
-- insert those numbers at the sentence or tightly coupled claim level
-- record the insertion as a `citation_occurrence`
+When inserting citations:
+- resolve each claim's papers to existing `reference_number` values
+- insert citations at sentence or tightly coupled claim level
+- record each insertion as a `citation_occurrence`
+- do **not** insert final citations for claims with unresolved `insufficient_no_fulltext`
+- do **not** proceed when stronger support is needed but full text has not been reviewed; ask the user for the relevant passage, PDF, screenshot, or copied text instead
+- only insert citations whose paper is journal-article eligible and whose support row is `eligible_for_final_citation = true`
 
-This is how the system preserves one paper → one number, even when the paper appears in multiple sections.
+This preserves one paper → one number even when the paper appears in multiple sections.
 
 ### 9. Export readable views for inspection
 
@@ -148,8 +170,9 @@ Recommended exports:
 - search logs, e.g. `papers_<topic>.md`
 - paper registry export, e.g. `citation_registry_export.tsv`
 - citation occurrence export, e.g. `citation_occurrences_export.tsv`
+- overlap audit export, e.g. `citation_overlap_audit.tsv`
 
-These exports are for review and audit. They are not the authoritative state.
+Exports are audit views, not authorities. They should expose support state, source type, manuscript span ↔ evidence span mapping, final-citation eligibility, and insertion blockers.
 
 ## Required State Model
 
@@ -167,6 +190,7 @@ Minimum fields:
 - `year`
 - `journal`
 - `citation_count`
+- `is_journal_article`
 - `raw_metadata_json`
 
 ### `claims`
@@ -179,8 +203,12 @@ Minimum fields:
 - `exact_claim_text`
 - `claim_type`
 - `needs_citation`
+- `manuscript_text_span`
+- `claim_chain_id`
+- `requires_stronger_evidence`
 - `consensus_query`
 - `status`
+- `blocking_status`
 
 ### `search_logs`
 One row per literature search event.
@@ -200,12 +228,20 @@ Minimum fields:
 - `claim_id`
 - `paper_id`
 - `search_id`
+- `support_state`
+- `source_type`
+- `manuscript_text_span`
+- `evidence_span`
 - `cite_reason`
 - `evidence_snippet`
 - `caution_note`
 - `selection_order`
 - `is_primary`
 - `consensus_url_used`
+- `is_journal_article`
+- `eligible_for_final_citation`
+- `fulltext_needed`
+- `insufficient_reason`
 
 ### `references`
 One row per paper that has been assigned a manuscript reference number.
@@ -217,9 +253,11 @@ Minimum fields:
 - `first_claim_id`
 - `status`
 - `consensus_url`
+- `is_journal_article`
 
 Required invariant:
 - one `paper_id` → one `reference_number` per manuscript
+- only journal-article-eligible papers should appear in the final numbered manuscript reference set
 
 ### `citation_occurrences`
 One row per actual insertion/use of a paper in manuscript text.
@@ -234,6 +272,9 @@ Minimum fields:
 - `inserted_snapshot`
 - `insertion_status`
 - `consensus_url`
+- `overlap_audit_status`
+- `merge_justification`
+- `audit_note`
 
 ## Required Claim Map (export view)
 
@@ -245,30 +286,36 @@ Minimum fields:
 - `exact_claim_text`
 - `claim_type`
 - `needs_citation`
+- `manuscript_text_span`
+- `claim_chain_id`
 - `consensus_query`
 - `selected_paper_ids`
+- `support_state`
+- `source_type`
+- `evidence_span`
+- `is_journal_article`
+- `eligible_for_final_citation`
 - `cite_reason`
 - `evidence_snippet`
 - `caution_note`
+- `blocking_reason`
 - `source_log_path`
 - `status`
 
 ## Cite Reason
 
-`cite_reason` explains why the paper is appropriate for this exact sentence.
+`cite_reason` states why a paper supports the exact claim.
 
-Examples:
+Example:
 - `Supports the statement that native nanopore direct RNA sequencing preserves transcript structure and RNA modification information in the same assay.`
-- `Provides review-backed support that 5' truncation and incomplete full-length recovery are known limitations of native RNA sequencing.`
-- `Supports the claim that oxidative stress and ER-stress programs are central to COPD pathology.`
 
 ## Evidence Snippet
 
-`evidence_snippet` is a concise support note grounded in the returned metadata, abstract, or summary.
+`evidence_snippet` is a concise note from the source actually used for support review. It should indicate whether support is abstract-level or full-text-level and be paired with `evidence_span` and `source_type`.
 
 Examples:
-- `Review describes native RNA sequencing as preserving RNA modifications and poly(A) information while avoiding reverse transcription.`
-- `Paper reports recurrent incomplete 5' coverage in direct RNA sequencing datasets.`
+- `Abstract-supported: review describes native RNA sequencing as preserving RNA modifications and poly(A) information while avoiding reverse transcription.`
+- `Full-text-supported: Results section reports recurrent incomplete 5' coverage in direct RNA sequencing datasets.`
 
 ## Recommended Saved Artifacts
 
@@ -277,26 +324,20 @@ Recommended pattern:
 - one search log per query/topic, e.g. `papers_<topic>.md`
 - one exported claim map per section/task, e.g. `citation_map_<section>.md`
 - one exported registry / occurrence view when needed
-- store and reuse the stable consensus paper URL with tracking suffixes removed, e.g. `https://consensus.app/papers/details/<paper-id>/`
+- stable consensus paper URLs stored without tracking suffixes, e.g. `https://consensus.app/papers/details/<paper-id>/`
 
 ### Example search log
 
 ```markdown
-# Consensus search log: nanopore DRS truncation
+# Consensus search log: topic
 
 ## Query
-`nanopore direct RNA sequencing 5 prime truncation transcript boundary uncertainty`
+`focused claim query`
 
 ## Selected papers
 ### Paper 1
 - Title:
-- Authors:
-- Year:
-- Journal:
-- Consensus link: https://consensus.app/papers/details/<paper-id>/
-- Citation count:
-- Study type / quality:
-- Abstract summary:
+- Consensus link:
 - Why selected:
 - Scope cautions:
 ```
@@ -304,11 +345,11 @@ Recommended pattern:
 ### Example claim map export
 
 ```markdown
-# Citation map: Introduction
+# Citation map: Section
 
-| sentence_id | exact_claim_text | claim_type | query | selected_paper_ids | cite_reason | evidence_snippet | caution_note | source_log_path | status |
-|---|---|---|---|---|---|---|---|---|---|
-| intro_01 | Native RNA sequencing preserves transcript structure and RNA modification information in the same assay. | technology background | nanopore native RNA sequencing RNA modifications transcript structure | paper_7;paper_11 | Supports combined structural and epitranscriptomic capability claim. | Review and primary study both describe direct profiling of native RNA molecules with retained modification information. | Prefer primary source if wording is strong. | papers_direct_rna.md | mapped |
+| sentence_id | exact_claim_text | support_state | source_type | evidence_span | eligible_for_final_citation | status |
+|---|---|---|---|---|---|---|
+| intro_01 | Native RNA sequencing preserves transcript structure and RNA modification information in the same assay. | abstract_supported | consensus_abstract | "preserving RNA modifications and poly(A) information" | true | mapped |
 ```
 
 ## Cite Insertion Rules
@@ -324,37 +365,46 @@ After claim mapping is stable:
 8. assign a new citation number only when a genuinely new paper enters the manuscript source set
 9. preserve existing citation numbers whenever the mapped source set for a claim has not changed
 10. if the mapped source set changes only in ordering, keep the existing citation numbers; renumber only when source membership actually changes
+11. block final insertion when any citation-bearing claim in scope still has unresolved `insufficient_no_fulltext` support
+12. require full-text review for claims that need stronger-than-abstract support; if that review is unavailable, request the relevant passage, PDF, screenshot, or copied text from the user before proceeding
+13. allow only journal-article-eligible sources into the final inserted manuscript citation set
+14. after insertion, audit adjacent citation overlap
+15. default to splitting adjacent citations across distinct claims rather than merging one shared cluster
+16. merge or share adjacent citations only when the sentences are part of the same claim chain and the same mapped support rows directly justify both sentences
 
 ## Anti-Patterns
 
 Do **not**:
 - search one broad topic for an entire paragraph and scatter a few references at the end
-- reuse one review to support unrelated biological, technical, and interpretive claims without documenting why
-- select papers only because they are highly cited if they do not support the exact sentence
-- keep a strong claim when the best paper only weakly supports it
-- assign citation numbers before claim mapping is finished
-- lose provenance by storing only titles without query, reason, and support notes
-- create section-local `p1/p2/p3` identities as if they were stable paper IDs
-- assign a fresh reference number to a paper that already exists in the manuscript database
-- model repeated citation of one paper as duplicate reference rows instead of repeated support/occurrence rows
+- treat abstract-only support as equivalent to full-text support for strong or highly specific claims
+- lose provenance by omitting query, support notes, or manuscript span ↔ evidence span ↔ source type mapping
+- create section-local paper identities or assign a new reference number to an already-known paper
+- cite software pages, GitHub repositories, or general websites in the final manuscript reference set
+- proceed with final insertion while any needed claim still has unresolved `insufficient_no_fulltext` support
+- merge adjacent citations by convenience when the underlying claims are distinct
 - treat markdown exports as the authoritative citation state
 
 ## Validation
 
 Before finalizing references, confirm:
 - every in-text citation traces back to a mapped claim
-- every mapped claim has a cite reason
+- every mapped claim has a cite reason and explicit support state
+- every cited claim records manuscript text span ↔ evidence span ↔ source type
 - every mapped paper has core metadata captured
 - each manuscript uses exactly one SQLite citation state file
 - each paper has at most one reference number within that manuscript database
 - repeated use of one paper across sections appears as repeated claim support / occurrence, not duplicated references
 - stable consensus paper links are stored without tracking query suffixes such as `?utm_source=claude_code`
+- only journal-article-eligible sources appear in the final numbered manuscript citation set
+- unresolved `insufficient_no_fulltext` claims block final insertion until stronger support is found, the claim is weakened, or the user provides full text
 - numbering is assigned only after the claim map is stable
+- adjacent citation overlap has been audited after insertion, with split-over-merge applied unless the sentences belong to the same claim chain
 - unsupported claims are rephrased or removed
 
 ## Operational Notes
 
 When executing this skill in practice:
+- check git state before and after editing the skill or related citation artifacts when the containing directory is a git repo
 - create or update the manuscript SQLite state before editing in-text citations
 - treat the database as the only authority for `paper_id` and `reference_number`
 - regenerate markdown exports after meaningful state changes so humans can inspect the mapping
@@ -363,10 +413,10 @@ When executing this skill in practice:
 
 ## Relationship to Other Skills
 
-This skill extends **scientific-writing**:
-- research before writing
-- integrate citations naturally into prose
-- keep citation density appropriate to the section
-- verify citations against original sources or reliable metadata
+This skill depends on `consensus` MCP for retrieval and support review.
+
+Use `claude-scientific-writer:scientific-writing` alongside this skill when supported claims need to be written into polished manuscript prose.
+
+Use `results-to-introduction-discussion` when the manuscript has Results but still needs Introduction/Discussion expansion, section planning, and results-first writing orchestration.
 
 Use **citation-management** when metadata are incomplete or references need formal validation.
