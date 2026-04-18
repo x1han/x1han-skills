@@ -90,10 +90,14 @@ When a selected paper is found, do **not** create section-local aliases like `p1
 Instead:
 1. extract core metadata
 2. compute a manuscript-wide `canonical_key`
-   - DOI preferred: `doi:<normalized-doi>`
+   - Consensus paper URL preferred: `consensus:<normalized-consensus-paper-url-without-tracking>`
    - fallback: `title:<normalized-title>|year:<year>`
 3. upsert into the manuscript `papers` table
 4. reuse the existing `paper_id` if the paper is already known in this manuscript database
+
+Normalization rule for consensus links:
+- keep the stable paper page URL
+- remove tracking/query suffixes such as `?utm_source=claude_code`
 
 This step prevents the same article from being rediscovered as a new source in different sections.
 
@@ -157,12 +161,11 @@ One row per unique paper identity **within one manuscript database**.
 Minimum fields:
 - `paper_id`
 - `canonical_key`
-- `doi`
+- `consensus_url`
 - `title`
 - `authors`
 - `year`
 - `journal`
-- `url`
 - `citation_count`
 - `raw_metadata_json`
 
@@ -202,6 +205,7 @@ Minimum fields:
 - `caution_note`
 - `selection_order`
 - `is_primary`
+- `consensus_url_used`
 
 ### `references`
 One row per paper that has been assigned a manuscript reference number.
@@ -212,6 +216,7 @@ Minimum fields:
 - `reference_number`
 - `first_claim_id`
 - `status`
+- `consensus_url`
 
 Required invariant:
 - one `paper_id` → one `reference_number` per manuscript
@@ -228,6 +233,7 @@ Minimum fields:
 - `target_location`
 - `inserted_snapshot`
 - `insertion_status`
+- `consensus_url`
 
 ## Required Claim Map (export view)
 
@@ -271,6 +277,7 @@ Recommended pattern:
 - one search log per query/topic, e.g. `papers_<topic>.md`
 - one exported claim map per section/task, e.g. `citation_map_<section>.md`
 - one exported registry / occurrence view when needed
+- store and reuse the stable consensus paper URL with tracking suffixes removed, e.g. `https://consensus.app/papers/details/<paper-id>/`
 
 ### Example search log
 
@@ -286,7 +293,7 @@ Recommended pattern:
 - Authors:
 - Year:
 - Journal:
-- Link:
+- Consensus link: https://consensus.app/papers/details/<paper-id>/
 - Citation count:
 - Study type / quality:
 - Abstract summary:
@@ -341,7 +348,7 @@ Before finalizing references, confirm:
 - each manuscript uses exactly one SQLite citation state file
 - each paper has at most one reference number within that manuscript database
 - repeated use of one paper across sections appears as repeated claim support / occurrence, not duplicated references
-- missing DOI / volume / pages are enriched if needed
+- stable consensus paper links are stored without tracking query suffixes such as `?utm_source=claude_code`
 - numbering is assigned only after the claim map is stable
 - unsupported claims are rephrased or removed
 
