@@ -17,11 +17,12 @@ Core principles:
 - **Paper identity is global within a manuscript.**
 - **Reference numbers attach to papers, not sections.**
 - **Support is tiered: `abstract_supported`, `fulltext_supported`, and `insufficient_no_fulltext` are distinct states.**
+- **Method/tool citations are attribution and reproducibility citations, not biological-conclusion support.**
 - **Final manuscript citations must resolve to journal articles.**
 - **Every mapped claim must record manuscript text span ↔ evidence span ↔ source type.**
 - **Repeated use of one paper creates repeated support/occurrence rows, not duplicate references.**
 - **SQLite is authoritative; markdown exports are inspection views.**
-- **Unresolved insufficient support blocks final insertion.**
+- **For a scoped passage, do not begin manuscript-text citation insertion until all citation-bearing claims are mapped and all blockers are resolved.**
 - **After insertion, audit adjacent citation overlap; split by default unless the sentences belong to the same claim chain.**
 
 ## When to Use
@@ -54,6 +55,7 @@ Split the target passage into sentence-level claim units.
 For each sentence, decide:
 - whether it needs citation
 - a support-review-oriented claim label suitable for the manuscript domain
+- whether the citation function is background support, result interpretation, biological claim support, or method/tool/database attribution
 - whether it is standalone or tightly coupled to the next sentence
 - the exact manuscript text span needing support
 - whether it belongs to a same-claim chain with the next sentence
@@ -61,7 +63,7 @@ For each sentence, decide:
 
 Default: work at sentence level. Merge adjacent sentences only when they form one claim chain with one evidence basis. If adjacent sentences perform different claim functions, plan to split citations unless review shows the same papers directly support both.
 
-Store claim units before assigning citation numbers.
+Complete and store the full scoped claim inventory before assigning reference numbers or inserting any manuscript citations.
 
 ### 3. Search for the claim, not the paragraph topic
 
@@ -80,15 +82,31 @@ Rules:
 - review multiple papers when possible
 - prefer direct support over relatedness
 - prefer primary sources for technical/method claims
+- for methods actually used in the manuscript, prefer the original tool, algorithm, database, benchmark, or protocol paper over a review
 - prefer reviews for broad background claims
 - prefer disease-specific evidence for disease-specific sentences
 - record caution when support is broader than the sentence
 - classify each claim-paper relationship as exactly one of:
   - `abstract_supported`
   - `fulltext_supported`
+  - `method_attribution_supported`
   - `insufficient_no_fulltext`
 - if the claim is stronger than the abstract/summary can support, do **not** treat it as supported
-- if stronger evidence is needed and adequate full text is unavailable, ask the user for the relevant passage, PDF, screenshot, or copied text before final insertion
+- if stronger evidence is needed and adequate full text is unavailable, treat the scoped claim map as blocked and do not insert any manuscript citations for that scoped passage until the user provides the relevant passage, PDF, screenshot, or copied text
+
+### 4a. Handle Methods citations as attribution
+
+Methods citations have a different purpose from Introduction, Results, and Discussion citations.
+
+When a Methods sentence names or depends on an external method, tool, algorithm, database, reference resource, benchmark, or published protocol that was actually used, set `needs_citation = true` and map it as a method citation whenever a journal-article source exists.
+
+Use method-specific metadata:
+- `claim_type`: `method_tool_attribution`, `software_citation`, `database_citation`, `algorithm_citation`, `protocol_citation`, or another explicit method category
+- `support_state`: `method_attribution_supported` when the paper is being cited to attribute the method/tool/resource rather than to prove a biological or clinical conclusion
+- `cite_reason`: state that the paper is the original or accepted citation for the tool, database, algorithm, benchmark, or protocol used in the analysis
+- `evidence_span`: point to the abstract, methods, title, software paper, or publisher metadata showing that the source describes the cited resource
+
+Do not demand the same kind of causal or biological evidence required for a Results or Discussion claim when the citation function is method attribution. Do require stronger evidence when the Methods sentence makes a performance, superiority, benchmarking, or error-reduction claim beyond simply naming or using the method.
 
 ### 5. Normalize paper identity before assigning any numbers
 
@@ -135,11 +153,12 @@ Important:
 - repeated support creates multiple `claim_support` rows, not duplicate references
 - `support_state` is per claim-paper relationship, not per paper
 - `source_type` identifies where support came from, e.g. `consensus_abstract`, `pubmed_abstract`, or `publisher_fulltext`
+- for Methods attribution citations, `support_state = method_attribution_supported` means the paper is eligible because it documents or is the accepted citation for a method, tool, database, algorithm, benchmark, or protocol actually used
 - if `support_state = insufficient_no_fulltext`, set `eligible_for_final_citation = false` and record what stronger evidence is missing
 
 ### 7. Assign reference numbers only at the document level
 
-After claim mapping is stable, assign reference numbers from the manuscript database.
+Only after the scoped claim map is complete and all scoped blockers are resolved, assign reference numbers from the manuscript database.
 
 Rules:
 1. a paper gets at most **one** `reference_number` within a manuscript
@@ -151,11 +170,13 @@ Rules:
 
 ### 8. Insert citations into prose from the database state
 
+Insertion is all-or-nothing for the scoped passage.
+
 When inserting citations:
 - resolve each claim's papers to existing `reference_number` values
 - insert citations at sentence or tightly coupled claim level
 - record each insertion as a `citation_occurrence`
-- do **not** insert final citations for claims with unresolved `insufficient_no_fulltext`
+- do **not** insert manuscript citations for the scoped passage if any in-scope claim remains unmapped, has unresolved `insufficient_no_fulltext`, still needs stronger support, or lacks resolved final-citation eligibility
 - do **not** proceed when stronger support is needed but full text has not been reviewed; ask the user for the relevant passage, PDF, screenshot, or copied text instead
 - only insert citations whose paper is journal-article eligible and whose support row is `eligible_for_final_citation = true`
 
@@ -194,7 +215,7 @@ Minimum fields:
 - `raw_metadata_json`
 
 ### `claims`
-One row per citation-bearing claim unit.
+One row per citation-bearing claim unit. In Methods, a claim may be a method attribution unit rather than a biological, clinical, or interpretive assertion.
 
 Minimum fields:
 - `claim_id`
@@ -278,7 +299,7 @@ Minimum fields:
 
 ## Required Claim Map (export view)
 
-Before or after insertion, export claim maps for human inspection.
+Before any manuscript-text insertion for the scoped passage, export claim maps for human inspection.
 
 Minimum fields:
 - `sentence_id` or `claim_id`
@@ -302,12 +323,16 @@ Minimum fields:
 - `source_log_path`
 - `status`
 
+For Methods maps, the export should make method-attribution citations visually distinguishable from evidence-support citations by showing `claim_type`, `support_state`, and `cite_reason`.
+
 ## Cite Reason
 
-`cite_reason` states why a paper supports the exact claim.
+`cite_reason` states why a paper supports the exact claim or why it should be cited for a method/resource actually used.
 
 Example:
 - `Supports the statement that native nanopore direct RNA sequencing preserves transcript structure and RNA modification information in the same assay.`
+- `Method attribution: cites the original PyDESeq2 paper for the differential-expression package used in the analysis.`
+- `Database attribution: cites the UniProt knowledgebase paper for the protein annotation resource used in the analysis.`
 
 ## Evidence Snippet
 
@@ -354,23 +379,24 @@ Recommended pattern:
 
 ## Cite Insertion Rules
 
-After claim mapping is stable:
+Only after the scoped claim map is complete and all scoped blockers are resolved:
 1. insert citations at sentence or tightly coupled claim level
 2. distribute citations naturally across the paragraph
-3. do **not** attach one large citation block to the paragraph end unless the paragraph is truly one unified claim
-4. use stronger evidence for stronger claims
-5. use cautious phrasing when support is indirect, broader than the manuscript context, or review-based rather than directly experimental
-6. assign reference numbers only from the manuscript database
-7. if the same source is reused for multiple mapped claims, reuse the same citation number
-8. assign a new citation number only when a genuinely new paper enters the manuscript source set
-9. preserve existing citation numbers whenever the mapped source set for a claim has not changed
-10. if the mapped source set changes only in ordering, keep the existing citation numbers; renumber only when source membership actually changes
-11. block final insertion when any citation-bearing claim in scope still has unresolved `insufficient_no_fulltext` support
-12. require full-text review for claims that need stronger-than-abstract support; if that review is unavailable, request the relevant passage, PDF, screenshot, or copied text from the user before proceeding
-13. allow only journal-article-eligible sources into the final inserted manuscript citation set
-14. after insertion, audit adjacent citation overlap
-15. default to splitting adjacent citations across distinct claims rather than merging one shared cluster
-16. merge or share adjacent citations only when the sentences are part of the same claim chain and the same mapped support rows directly justify both sentences
+3. do **not** partially insert citations into the scoped passage
+4. do **not** attach one large citation block to the paragraph end unless the paragraph is truly one unified claim
+5. use stronger evidence for stronger claims
+6. use cautious phrasing when support is indirect, broader than the manuscript context, or review-based rather than directly experimental
+7. assign reference numbers only from the manuscript database
+8. if the same source is reused for multiple mapped claims, reuse the same citation number
+9. assign a new citation number only when a genuinely new paper enters the manuscript source set
+10. preserve existing citation numbers whenever the mapped source set for a claim has not changed
+11. if the mapped source set changes only in ordering, keep the existing citation numbers; renumber only when source membership actually changes
+12. block insertion when any citation-bearing claim in scope remains unmapped, has unresolved `insufficient_no_fulltext`, still needs stronger support, or lacks resolved final-citation eligibility
+13. require full-text review for claims that need stronger-than-abstract support; if that review is unavailable, request the relevant passage, PDF, screenshot, or copied text from the user before proceeding
+14. allow only journal-article-eligible sources into the final inserted manuscript citation set
+15. after insertion, audit adjacent citation overlap
+16. default to splitting adjacent citations across distinct claims rather than merging one shared cluster
+17. merge or share adjacent citations only when the sentences are part of the same claim chain and the same mapped support rows directly justify both sentences
 
 ## Anti-Patterns
 
@@ -380,7 +406,9 @@ Do **not**:
 - lose provenance by omitting query, support notes, or manuscript span ↔ evidence span ↔ source type mapping
 - create section-local paper identities or assign a new reference number to an already-known paper
 - cite software pages, GitHub repositories, or general websites in the final manuscript reference set
-- proceed with final insertion while any needed claim still has unresolved `insufficient_no_fulltext` support
+- mark a Methods tool, database, algorithm, benchmark, or protocol as `needs_citation = false` merely because it is an attribution citation rather than a conclusion-support citation
+- demand biological-conclusion evidence for a plain Methods attribution citation; reserve stronger evidence requirements for performance, superiority, benchmarking, or error-reduction claims
+- proceed with manuscript-text insertion for a scoped passage before all citation-bearing claims in scope are mapped and blocker-free
 - merge adjacent citations by convenience when the underlying claims are distinct
 - treat markdown exports as the authoritative citation state
 
@@ -396,8 +424,11 @@ Before finalizing references, confirm:
 - repeated use of one paper across sections appears as repeated claim support / occurrence, not duplicated references
 - stable consensus paper links are stored without tracking query suffixes such as `?utm_source=claude_code`
 - only journal-article-eligible sources appear in the final numbered manuscript citation set
-- unresolved `insufficient_no_fulltext` claims block final insertion until stronger support is found, the claim is weakened, or the user provides full text
-- numbering is assigned only after the claim map is stable
+- Methods tools, databases, algorithms, benchmarks, and protocols actually used in the manuscript have `needs_citation = true` when a journal-article citation exists
+- Methods attribution citations are labeled with method-specific `claim_type`, `support_state`, and `cite_reason`
+- no manuscript-text citation insertion started for the scoped passage before all citation-bearing claims in scope were mapped and blocker-free
+- unresolved `insufficient_no_fulltext` or stronger-evidence needs block insertion until stronger support is found, the claim is weakened, or the user provides full text
+- numbering is assigned only after the scoped claim map is complete and blocker-free
 - adjacent citation overlap has been audited after insertion, with split-over-merge applied unless the sentences belong to the same claim chain
 - unsupported claims are rephrased or removed
 
