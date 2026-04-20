@@ -91,6 +91,8 @@ Do not import generic background paragraphs that are not anchored to the paper's
 
 Before finalizing prose for Introduction or Discussion, identify which planned claims need external literature support.
 
+At the point where evidence routing begins, immediately call `consensus-citation-mapping` to initialize or reopen the manuscript's SQLite citation state. Reuse that manuscript-level citation state for later Introduction and Discussion literature work rather than repeating searches or rebuilding paper identity locally.
+
 Send those claims to `consensus-citation-mapping`.
 Do not restate or reimplement that skill's evidence-state, numbering, insertion, or audit rules here.
 
