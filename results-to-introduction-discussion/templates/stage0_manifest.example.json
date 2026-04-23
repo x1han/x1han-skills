@@ -1,0 +1,6 @@
+{
+  "source_manuscript_path": "toydata/manuscript.results-only.md",
+  "draft_manuscript_path": "toydata/manuscript.stage0.md",
+  "sqlite_path": "sources/citation_state.sqlite",
+  "artifacts_dir": "artifacts/stage0"
+}

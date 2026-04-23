@@ -1,0 +1,7 @@
+module_id	module_type	source_span	summary
+mod-001	study-design	Results paragraph 1 sentences 1-4	Oxford Nanopore direct RNA sequencing was applied to COPD and control lung tissue to capture transcript abundance and full-length transcript structure.
+mod-002	data-quality	Results paragraph 1 sentences 2-5	Read depth, N50, mapping rate, and sequence identity indicate that the processed DRS dataset is suitable for downstream transcriptomic analysis.
+mod-003	global-separation	Results paragraph 2 sentences 1-2	PLS-DA separated COPD from control samples and permutation testing supported the significance of cohort-level transcriptomic divergence.
+mod-004	inflammatory-programs	Results paragraph 2 sentences 3-5	COPD-upregulated genes were enriched in immune and inflammatory programs, with increased expression of CXCL8, IL1B, CCL3, CCL20, and CXCL13.
+mod-005	homeostatic-programs	Results paragraph 2 sentences 6-7	COPD-downregulated genes were enriched in metabolic sensing and tissue-homeostasis pathways, including hypoxia response, nutrient response, TORC1 regulation, and canonical Wnt signaling.
+mod-006	scope-boundary	Results paragraph 2 sentence 8	The current Results support cohort-level transcriptomic interpretation and public-dataset concordance, but they do not by themselves establish broad causal or mechanistic conclusions.

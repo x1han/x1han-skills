@@ -1,0 +1,30 @@
+{
+  "stage": "0d",
+  "passed": true,
+  "checked_at": "2026-04-21T05:09:59.338918+00:00",
+  "manifest_path": "D:\\codex_home\\projects\\skills\\consensus-citation-mapping\\toydata\\live_drill_first_contact_20260421T050805Z\\stage0\\artifacts\\stage0\\stage0_manifest.json",
+  "checks": [
+    {
+      "name": "draft_manuscript_exists",
+      "passed": true,
+      "detail": "Expected draft manuscript: D:\\codex_home\\projects\\skills\\consensus-citation-mapping\\toydata\\live_drill_first_contact_20260421T050805Z\\stage0\\manuscript.stage0.md"
+    },
+    {
+      "name": "introduction_present",
+      "passed": true,
+      "detail": "Expected Introduction heading."
+    },
+    {
+      "name": "results_present",
+      "passed": true,
+      "detail": "Expected Results heading."
+    },
+    {
+      "name": "discussion_present",
+      "passed": true,
+      "detail": "Expected Discussion heading."
+    }
+  ],
+  "failures": [],
+  "warnings": []
+}

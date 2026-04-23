@@ -1,0 +1,52 @@
+{
+  "stage": 9,
+  "passed": true,
+  "checked_at": "2026-04-21T07:16:39.309645+00:00",
+  "db_path": "D:\\codex_home\\projects\\skills\\consensus-citation-mapping\\toydata\\live_drill_first_contact_20260421T050805Z\\stage0\\sources\\citation_state.sqlite",
+  "artifacts_dir": "D:\\codex_home\\projects\\skills\\consensus-citation-mapping\\toydata\\live_drill_first_contact_20260421T050805Z\\consensus\\artifacts",
+  "checks": [
+    {
+      "name": "citation_registry_export.tsv_exists",
+      "passed": true,
+      "detail": "Expected export file: D:\\codex_home\\projects\\skills\\consensus-citation-mapping\\toydata\\live_drill_first_contact_20260421T050805Z\\consensus\\artifacts\\exports\\citation_registry_export.tsv"
+    },
+    {
+      "name": "citation_registry_export.tsv_fresh_vs_db",
+      "passed": true,
+      "detail": "Export mtime=1776755775.4959786, db mtime=1776755775.4929402"
+    },
+    {
+      "name": "citation_registry_export.tsv_has_consensus_url",
+      "passed": true,
+      "detail": "Header columns: consensus_url"
+    },
+    {
+      "name": "citation_registry_export.tsv_row_count_matches_refs",
+      "passed": true,
+      "detail": "Export rows=0, expected refs=0"
+    },
+    {
+      "name": "citation_occurrences.tsv_exists",
+      "passed": true,
+      "detail": "Expected export file: D:\\codex_home\\projects\\skills\\consensus-citation-mapping\\toydata\\live_drill_first_contact_20260421T050805Z\\consensus\\artifacts\\exports\\citation_occurrences.tsv"
+    },
+    {
+      "name": "citation_occurrences.tsv_fresh_vs_db",
+      "passed": true,
+      "detail": "Export mtime=1776755775.4959786, db mtime=1776755775.4929402"
+    },
+    {
+      "name": "citation_occurrences.tsv_has_consensus_url",
+      "passed": true,
+      "detail": "Header columns: consensus_url"
+    },
+    {
+      "name": "citation_occurrences.tsv_row_count_matches_occurrences",
+      "passed": true,
+      "detail": "Export rows=0, expected occurrences=0"
+    }
+  ],
+  "failures": [],
+  "warnings": [],
+  "unchecked": []
+}

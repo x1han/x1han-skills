@@ -1,0 +1,12 @@
+{
+  "handoff_type": "optional_stage0",
+  "source_manuscript_path": "D:/codex_home/projects/skills/consensus-citation-mapping/toydata/manuscript.test.md",
+  "draft_manuscript_path": "D:/codex_home/projects/skills/consensus-citation-mapping/toydata/live_drill_first_contact_20260421T050805Z/stage0/manuscript.stage0.md",
+  "sqlite_path": "D:/codex_home/projects/skills/consensus-citation-mapping/toydata/live_drill_first_contact_20260421T050805Z/stage0/sources/citation_state.sqlite",
+  "artifacts": {
+    "narrative_modules_tsv": "D:/codex_home/projects/skills/consensus-citation-mapping/toydata/live_drill_first_contact_20260421T050805Z/stage0/artifacts/stage0/narrative_modules.tsv",
+    "section_claim_map_tsv": "D:/codex_home/projects/skills/consensus-citation-mapping/toydata/live_drill_first_contact_20260421T050805Z/stage0/artifacts/stage0/section_claim_map.tsv",
+    "literature_harvest_tsv": "D:/codex_home/projects/skills/consensus-citation-mapping/toydata/live_drill_first_contact_20260421T050805Z/stage0/artifacts/stage0/literature_harvest.tsv"
+  },
+  "notes": "This first-contact drill preserves stage0 prose and reusable local search intent but does not declare final citation truth."
+}

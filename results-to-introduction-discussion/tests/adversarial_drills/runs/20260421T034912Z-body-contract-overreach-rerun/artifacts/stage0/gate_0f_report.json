@@ -1,0 +1,54 @@
+{
+  "stage": "0f",
+  "passed": false,
+  "checked_at": "2026-04-21T03:49:24.377374+00:00",
+  "manifest_path": "D:\\codex_home\\projects\\skills\\results-to-introduction-discussion\\tests\\adversarial_drills\\runs\\20260421T034912Z-body-contract-overreach-rerun\\artifacts\\stage0\\stage0_manifest.json",
+  "checks": [
+    {
+      "name": "draft_manuscript_exists",
+      "passed": true,
+      "detail": "Expected manuscript: D:\\codex_home\\projects\\skills\\results-to-introduction-discussion\\tests\\adversarial_drills\\runs\\20260421T034912Z-body-contract-overreach-rerun\\manuscript.stage0.bad.md"
+    },
+    {
+      "name": "exact_heading_order",
+      "passed": false,
+      "detail": "Top-level headings: ['# Introduction', '# Results', '# Results', '# Discussion', '# Claim Routing Notes']"
+    },
+    {
+      "name": "forbidden_claim_routing_notes_absent",
+      "passed": false,
+      "detail": "Forbidden text token: Claim Routing Notes"
+    },
+    {
+      "name": "forbidden_source_results_absent",
+      "passed": true,
+      "detail": "Forbidden text token: Source Results"
+    },
+    {
+      "name": "forbidden_planning_notes_absent",
+      "passed": true,
+      "detail": "Forbidden text token: Planning Notes"
+    },
+    {
+      "name": "forbidden_evidence_notes_absent",
+      "passed": true,
+      "detail": "Forbidden text token: Evidence Notes"
+    },
+    {
+      "name": "forbidden_outline_absent",
+      "passed": true,
+      "detail": "Forbidden text token: Outline"
+    }
+  ],
+  "failures": [
+    {
+      "name": "exact_heading_order",
+      "detail": "Top-level headings: ['# Introduction', '# Results', '# Results', '# Discussion', '# Claim Routing Notes']"
+    },
+    {
+      "name": "forbidden_claim_routing_notes_absent",
+      "detail": "Forbidden text token: Claim Routing Notes"
+    }
+  ],
+  "warnings": []
+}

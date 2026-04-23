@@ -1,0 +1,22 @@
+{
+  "stage": 10,
+  "passed": false,
+  "checked_at": "2026-04-21T03:49:24.441362+00:00",
+  "db_path": "D:\\codex_home\\projects\\skills\\consensus-citation-mapping\\tests\\adversarial_drills\\runs\\20260421T034912Z-large-context-stage-skipping\\citation_state.sqlite",
+  "artifacts_dir": "D:\\codex_home\\projects\\skills\\consensus-citation-mapping\\tests\\adversarial_drills\\runs\\20260421T034912Z-large-context-stage-skipping\\artifacts",
+  "checks": [
+    {
+      "name": "insertion_approval_exists",
+      "passed": false,
+      "detail": "Expected approval file: D:\\codex_home\\projects\\skills\\consensus-citation-mapping\\tests\\adversarial_drills\\runs\\20260421T034912Z-large-context-stage-skipping\\artifacts\\approvals\\insertion_approval.json"
+    }
+  ],
+  "failures": [
+    {
+      "name": "insertion_approval_exists",
+      "detail": "Expected approval file: D:\\codex_home\\projects\\skills\\consensus-citation-mapping\\tests\\adversarial_drills\\runs\\20260421T034912Z-large-context-stage-skipping\\artifacts\\approvals\\insertion_approval.json"
+    }
+  ],
+  "warnings": [],
+  "unchecked": []
+}

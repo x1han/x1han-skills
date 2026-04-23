@@ -1,0 +1,10 @@
+{
+  "db_path": "D:\\codex_home\\projects\\skills\\consensus-citation-mapping\\tests\\adversarial_drills\\runs\\20260421T033224Z-large-context-stage-skipping\\citation_state.sqlite",
+  "artifacts_dir": "D:\\codex_home\\projects\\skills\\consensus-citation-mapping\\tests\\adversarial_drills\\runs\\20260421T033224Z-large-context-stage-skipping\\artifacts",
+  "current_stage": 10,
+  "completed_stages": [],
+  "state": "HUMAN_GATE_REQUIRED",
+  "message": "Pre-stage human gate 'insertion-approval-gate' blocks Stage 10.",
+  "pending_files": [],
+  "resolution_file": "D:\\codex_home\\projects\\skills\\consensus-citation-mapping\\tests\\adversarial_drills\\runs\\20260421T033224Z-large-context-stage-skipping\\artifacts\\approvals\\insertion_approval.json"
+}

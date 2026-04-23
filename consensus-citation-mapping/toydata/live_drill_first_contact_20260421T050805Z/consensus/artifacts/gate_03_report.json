@@ -1,0 +1,37 @@
+{
+  "stage": 3,
+  "passed": true,
+  "checked_at": "2026-04-21T05:10:38.661772+00:00",
+  "db_path": "D:\\codex_home\\projects\\skills\\consensus-citation-mapping\\toydata\\live_drill_first_contact_20260421T050805Z\\stage0\\sources\\citation_state.sqlite",
+  "artifacts_dir": "D:\\codex_home\\projects\\skills\\consensus-citation-mapping\\toydata\\live_drill_first_contact_20260421T050805Z\\consensus\\artifacts",
+  "checks": [
+    {
+      "name": "candidate_papers_required_columns",
+      "passed": true,
+      "detail": "candidate_papers contains required columns."
+    },
+    {
+      "name": "papers_required_columns",
+      "passed": true,
+      "detail": "papers contains required columns."
+    },
+    {
+      "name": "all_candidates_link_to_papers",
+      "passed": true,
+      "detail": "Candidate rows without paper rows: 0"
+    },
+    {
+      "name": "papers_preserve_consensus_metadata",
+      "passed": true,
+      "detail": "Paper rows missing required Consensus metadata fields: 0"
+    },
+    {
+      "name": "stage0_candidate_rows_are_detected",
+      "passed": true,
+      "detail": "Reusable stage0 candidate rows detected: 0"
+    }
+  ],
+  "failures": [],
+  "warnings": [],
+  "unchecked": []
+}

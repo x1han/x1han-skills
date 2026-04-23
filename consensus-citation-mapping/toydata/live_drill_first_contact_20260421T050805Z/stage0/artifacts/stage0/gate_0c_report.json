@@ -1,0 +1,30 @@
+{
+  "stage": "0c",
+  "passed": true,
+  "checked_at": "2026-04-21T05:09:59.186999+00:00",
+  "manifest_path": "D:\\codex_home\\projects\\skills\\consensus-citation-mapping\\toydata\\live_drill_first_contact_20260421T050805Z\\stage0\\artifacts\\stage0\\stage0_manifest.json",
+  "checks": [
+    {
+      "name": "literature_harvest_exists",
+      "passed": true,
+      "detail": "Expected literature harvest TSV: D:\\codex_home\\projects\\skills\\consensus-citation-mapping\\toydata\\live_drill_first_contact_20260421T050805Z\\stage0\\artifacts\\stage0\\literature_harvest.tsv"
+    },
+    {
+      "name": "search_logs_table_exists",
+      "passed": true,
+      "detail": "Expected search_logs table."
+    },
+    {
+      "name": "candidate_papers_table_exists",
+      "passed": true,
+      "detail": "Expected candidate_papers table."
+    },
+    {
+      "name": "papers_table_exists",
+      "passed": true,
+      "detail": "Expected papers table."
+    }
+  ],
+  "failures": [],
+  "warnings": []
+}

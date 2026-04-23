@@ -1,0 +1,8 @@
+{
+  "resolved": true,
+  "decision": "discard_blocked_claim",
+  "claim_id": "clm-001",
+  "resolved_by": "user",
+  "resolved_at": "2026-04-21T05:12:30Z",
+  "note": "User chose to discard the blocked Intro background claim and continue without it."
+}

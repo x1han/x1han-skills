@@ -1,0 +1,27 @@
+{
+  "stage": 4,
+  "passed": true,
+  "checked_at": "2026-04-21T05:10:38.747325+00:00",
+  "db_path": "D:\\codex_home\\projects\\skills\\consensus-citation-mapping\\toydata\\live_drill_first_contact_20260421T050805Z\\stage0\\sources\\citation_state.sqlite",
+  "artifacts_dir": "D:\\codex_home\\projects\\skills\\consensus-citation-mapping\\toydata\\live_drill_first_contact_20260421T050805Z\\consensus\\artifacts",
+  "checks": [
+    {
+      "name": "candidate_papers_required_columns",
+      "passed": true,
+      "detail": "candidate_papers contains required columns."
+    },
+    {
+      "name": "all_candidates_have_triage_decision",
+      "passed": true,
+      "detail": "Candidate rows missing triage decision or rationale: 0"
+    },
+    {
+      "name": "fulltext_required_rows_block_support",
+      "passed": true,
+      "detail": "fulltext_required rows with bad support flags: 0"
+    }
+  ],
+  "failures": [],
+  "warnings": [],
+  "unchecked": []
+}

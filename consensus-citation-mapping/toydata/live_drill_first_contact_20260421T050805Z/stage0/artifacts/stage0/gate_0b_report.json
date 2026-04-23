@@ -1,0 +1,25 @@
+{
+  "stage": "0b",
+  "passed": true,
+  "checked_at": "2026-04-21T05:09:59.133938+00:00",
+  "manifest_path": "D:\\codex_home\\projects\\skills\\consensus-citation-mapping\\toydata\\live_drill_first_contact_20260421T050805Z\\stage0\\artifacts\\stage0\\stage0_manifest.json",
+  "checks": [
+    {
+      "name": "section_claim_map_exists",
+      "passed": true,
+      "detail": "Expected section claim map: D:\\codex_home\\projects\\skills\\consensus-citation-mapping\\toydata\\live_drill_first_contact_20260421T050805Z\\stage0\\artifacts\\stage0\\section_claim_map.tsv"
+    },
+    {
+      "name": "claims_table_exists",
+      "passed": true,
+      "detail": "Expected claims table in shared SQLite."
+    },
+    {
+      "name": "stage0_claim_rows_exist",
+      "passed": true,
+      "detail": "Stage0 claims found: 4"
+    }
+  ],
+  "failures": [],
+  "warnings": []
+}

@@ -1,0 +1,45 @@
+{
+  "stage": "0f",
+  "passed": true,
+  "checked_at": "2026-04-21T07:16:38.822307+00:00",
+  "manifest_path": "D:\\codex_home\\projects\\skills\\consensus-citation-mapping\\toydata\\live_drill_first_contact_20260421T050805Z\\stage0\\artifacts\\stage0\\stage0_manifest.json",
+  "checks": [
+    {
+      "name": "draft_manuscript_exists",
+      "passed": true,
+      "detail": "Expected manuscript: D:\\codex_home\\projects\\skills\\consensus-citation-mapping\\toydata\\live_drill_first_contact_20260421T050805Z\\stage0\\manuscript.stage0.md"
+    },
+    {
+      "name": "exact_heading_order",
+      "passed": true,
+      "detail": "Top-level headings: ['# Introduction', '# Results', '# Discussion']"
+    },
+    {
+      "name": "forbidden_claim_routing_notes_absent",
+      "passed": true,
+      "detail": "Forbidden text token: Claim Routing Notes"
+    },
+    {
+      "name": "forbidden_source_results_absent",
+      "passed": true,
+      "detail": "Forbidden text token: Source Results"
+    },
+    {
+      "name": "forbidden_planning_notes_absent",
+      "passed": true,
+      "detail": "Forbidden text token: Planning Notes"
+    },
+    {
+      "name": "forbidden_evidence_notes_absent",
+      "passed": true,
+      "detail": "Forbidden text token: Evidence Notes"
+    },
+    {
+      "name": "forbidden_outline_absent",
+      "passed": true,
+      "detail": "Forbidden text token: Outline"
+    }
+  ],
+  "failures": [],
+  "warnings": []
+}

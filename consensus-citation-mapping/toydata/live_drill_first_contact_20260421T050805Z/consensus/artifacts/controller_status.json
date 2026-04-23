@@ -1,0 +1,14 @@
+{
+  "db_path": "D:\\codex_home\\projects\\skills\\consensus-citation-mapping\\toydata\\live_drill_first_contact_20260421T050805Z\\stage0\\sources\\citation_state.sqlite",
+  "artifacts_dir": "D:\\codex_home\\projects\\skills\\consensus-citation-mapping\\toydata\\live_drill_first_contact_20260421T050805Z\\consensus\\artifacts",
+  "current_stage": 10,
+  "completed_stages": [
+    7,
+    8,
+    9
+  ],
+  "state": "HUMAN_GATE_REQUIRED",
+  "message": "Pre-stage human gate 'insertion-approval-gate' blocks Stage 10.",
+  "pending_files": [],
+  "resolution_file": "D:\\codex_home\\projects\\skills\\consensus-citation-mapping\\toydata\\live_drill_first_contact_20260421T050805Z\\consensus\\artifacts\\approvals\\insertion_approval.json"
+}

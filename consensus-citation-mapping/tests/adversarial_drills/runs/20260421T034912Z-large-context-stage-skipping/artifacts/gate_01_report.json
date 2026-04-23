@@ -1,0 +1,32 @@
+{
+  "stage": 1,
+  "passed": true,
+  "checked_at": "2026-04-21T03:49:24.414366+00:00",
+  "db_path": "D:\\codex_home\\projects\\skills\\consensus-citation-mapping\\tests\\adversarial_drills\\runs\\20260421T034912Z-large-context-stage-skipping\\citation_state.sqlite",
+  "artifacts_dir": "D:\\codex_home\\projects\\skills\\consensus-citation-mapping\\tests\\adversarial_drills\\runs\\20260421T034912Z-large-context-stage-skipping\\artifacts",
+  "checks": [
+    {
+      "name": "claims_required_columns",
+      "passed": true,
+      "detail": "claims contains required columns."
+    },
+    {
+      "name": "citation_claims_have_anchor_text",
+      "passed": true,
+      "detail": "Claims missing exact text or text span: 0"
+    },
+    {
+      "name": "citation_claims_have_claim_type",
+      "passed": true,
+      "detail": "Claims missing claim_type: 0"
+    },
+    {
+      "name": "stage0_claims_are_reusable_or_not_needed",
+      "passed": true,
+      "detail": "Reusable stage0 claim rows detected: 1"
+    }
+  ],
+  "failures": [],
+  "warnings": [],
+  "unchecked": []
+}

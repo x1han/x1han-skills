@@ -1,143 +1,67 @@
 ---
 name: results-to-introduction-discussion
-description: Use when a manuscript has Results only or a results-dominant draft and you need to derive Introduction and Discussion sections from those findings before integrating literature-backed citations.
+description: Use when a manuscript has Results only or a results-dominant draft and you need an optional stage0 workflow that derives Introduction and Discussion while prebuilding reusable local citation state for later consensus-citation-mapping.
 ---
-
-# Results to Introduction and Discussion
+# Results To Introduction And Discussion
 
 ## Overview
+This skill is an optional Stage 0 workflow that derives `Introduction` and `Discussion` from `Results` while prebuilding reusable local citation state for later `consensus-citation-mapping`.
 
-Use this skill to expand a results-only or results-dominant manuscript into Introduction and Discussion sections without drifting into generic background or template-driven interpretation.
+Core rule: this skill may search literature while writing, but it may not declare final citation truth. It may only create draft prose plus shared state that `consensus-citation-mapping` can later validate and promote.
 
-**Required sub-skill:** use `claude-scientific-writer:scientific-writing` for section structure, prose quality, and scientific-writing conventions.
-**Required sub-skill:** use `consensus-citation-mapping` when planned claims need literature support, evidence grading, stable paper identity, or manuscript-level citation numbering.
+## Required Operating Mode
+- Treat this skill as a hard gate machine, not a free-form expansion tool.
+- `scientific-critical-thinking` and `scientific-writing` are mandatory support skills for this workflow.
+- If either required support skill is not installed at `~/.codex/skills/`, this workflow must fail closed and stop.
+- Final manuscript output may contain only `Introduction`, `Results`, and `Discussion`, in that order.
+- Planning notes, source dumps, claim-routing notes, and internal evidence notes must stay in separate artifacts, never in the manuscript body.
+- This skill may initialize and populate shared SQLite state for later reuse.
+- This skill may not create final `claim_support`, `refs`, `citation_occurrences`, or completion claims that belong to `consensus-citation-mapping`.
 
-Core principle: **Results define the story; Introduction and Discussion are derived from that story, not written independently of it.**
+## Required Files
+Read these first:
+- `policy/required-support-skills.md`
+- `policy/shared-state-contract.md`
+- `policy/final-output-contract.md`
+- `policy/failure-behavior.md`
+- `policy/hook-contract.md`
 
-## When to Use
+Then run the stage files in order:
+- `gates/0a-read-results-and-extract-story.md`
+- `gates/0b-build-intro-discussion-claim-map.md`
+- `gates/0c-harvest-local-evidence.md`
+- `gates/0d-draft-manuscript-under-claim-constraints.md`
+- `gates/0e-freeze-stage0-handoff-bundle.md`
+- `gates/0f-verify-final-manuscript-contract.md`
 
-Use when:
-- the manuscript already has Results but lacks Introduction, Discussion, or both
-- a draft is results-heavy and needs to be expanded into a coherent paper narrative
-- Discussion should be built from actual findings rather than a generic disease or method template
-- Introduction should be back-derived from the study question, findings, and technical context already present in Results
-- you need a disciplined cadence for planning, evidence gathering, prose drafting, and later citation insertion
+## Shared State
+Use the same manuscript-level SQLite file that `consensus-citation-mapping` will later reopen, normally `sources/citation_state.sqlite`.
 
-Do not use this skill when:
-- the task is only to map citations for already-written text
-- the manuscript structure already exists and only needs citation repair
-- the user only wants metadata cleanup or reference validation
+This skill is allowed to prepopulate:
+- `claims`
+- `search_logs`
+- `candidate_papers`
+- `papers`
 
-## Responsibility Boundary
+This skill is not allowed to finalize:
+- `claim_support`
+- `refs`
+- `citation_occurrences`
 
-This skill owns:
-- extracting manuscript story modules from Results
-- deriving Introduction background, gap, and objective structure from Results
-- deriving Discussion modules from the actual findings
-- deciding section-writing cadence
-- routing claim-support work to `consensus-citation-mapping`
-- routing prose generation to `claude-scientific-writer:scientific-writing`
+## Hooks
+Use the hook runner to validate stage0 artifacts and shared-state handoff:
 
-This skill does **not** own:
-- SQLite citation schema design
-- canonical paper identity or deduplication
-- manuscript-wide reference numbering
-- final citation insertion policy
-- overlap-audit mechanics
+```powershell
+python .\hooks\run_gate.py --stage 0e --manifest artifacts\stage0\stage0_manifest.json
+```
 
-Those belong to `consensus-citation-mapping`.
+## Handoff Rule
+When Stage 0 is complete, hand the manuscript draft, shared SQLite path, and stage0 artifact bundle to `consensus-citation-mapping`. That skill must still run its own gates before any citation-bearing completion or insertion claim.
 
-## Required Workflow
-
-### 1. Read Results as the source of narrative truth
-
-Extract the paper's real story from the existing Results section.
-
-Identify:
-- principal findings
-- biological modules
-- method or technology findings
-- uncertainties, limitations, or scope boundaries
-- the study question implied by the results
-
-If the Results do not support a coherent study narrative, stop and ask the user for more manuscript context before drafting Introduction or Discussion.
-
-### 2. Build the Introduction backward from Results
-
-Plan the Introduction around what the Results make necessary.
-
-Derive:
-- disease or domain importance
-- prior biological or technical background needed to understand the findings
-- the unresolved gap the manuscript addresses
-- the study objective that leads naturally into the observed Results
-
-Do not draft full prose yet. First produce a section outline or claim plan.
-
-### 3. Build the Discussion from result modules, not templates
-
-Organize the Discussion around the actual findings.
-
-Recommended arc:
-1. overall significance of the Results
-2. major biological or mechanistic modules
-3. method or technology significance
-4. limitations and uncertainty
-5. implications and future directions
-
-Do not import generic background paragraphs that are not anchored to the paper's actual findings.
-
-### 4. Route evidence-sensitive claims to citation mapping
-
-Before finalizing prose for Introduction or Discussion, identify which planned claims need external literature support.
-
-At the point where evidence routing begins, immediately call `consensus-citation-mapping` to initialize or reopen the manuscript's SQLite citation state. Reuse that manuscript-level citation state for later Introduction and Discussion literature work rather than repeating searches or rebuilding paper identity locally.
-
-Send those claims to `consensus-citation-mapping`.
-Do not restate or reimplement that skill's evidence-state, numbering, insertion, or audit rules here.
-
-### 5. Draft prose after planning and evidence routing are stable enough
-
-Use `claude-scientific-writer:scientific-writing` to turn the planned section structure into polished prose.
-
-Writing cadence:
-- outline first
-- evidence routing second
-- prose third
-- citation handling last
-
-If a Discussion claim may depend on unresolved external support, avoid locking in strong interpretive wording before `consensus-citation-mapping` has handled that claim.
-
-### 6. Hand final citation work back to citation mapping
-
-Once Introduction and Discussion prose is drafted, use `consensus-citation-mapping` for all literature-backed citation handling.
-
-Do not restate that skill's internal rules here.
-
-## Deliverables
-
-A successful run of this skill should produce:
-- an Introduction outline or claim plan derived from Results
-- a Discussion outline or module map derived from Results
-- polished Introduction and/or Discussion prose written with `scientific-writing`
-- claim-support work routed through `consensus-citation-mapping`
-- a manuscript that stays aligned with the actual Results rather than generic filler
-
-## Anti-Patterns
-
-Do **not**:
-- write a generic Introduction before understanding what the Results actually require
-- build the Discussion from disease boilerplate unrelated to the findings
-- treat Results as one section and narrative framing as an independent writing task
-- write strong mechanistic or causal Discussion language before checking support needs
-- manually improvise citation placement instead of routing evidence-sensitive claims through `consensus-citation-mapping`
-
-## Verification
-
-Before considering the section expansion complete, confirm:
-- the Introduction clearly leads into the study actually reported in Results
-- the Discussion is organized around actual findings, not template prose
-- section outlines were created before polished prose
-- evidence-sensitive claims were routed through `consensus-citation-mapping`
-- prose generation followed `claude-scientific-writer:scientific-writing`
-- citation-state, numbering, insertion, and overlap handling were left to `consensus-citation-mapping`, not improvised locally
+## Anti-Bypass Rules
+- Do not continue if `scientific-critical-thinking` or `scientific-writing` is unavailable.
+- Do not treat literature search notes as final support.
+- Do not skip from prose drafting to citation-ready claims.
+- Do not put planning artifacts into the manuscript body.
+- Do not claim Stages 4-9 of `consensus-citation-mapping` are satisfied just because Stage 0 has harvested literature.
+- Do not let this skill replace final citation triage, numbering, insertion, or audit.

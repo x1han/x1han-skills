@@ -1,0 +1,32 @@
+{
+  "stage": 2,
+  "passed": true,
+  "checked_at": "2026-04-21T05:10:38.576219+00:00",
+  "db_path": "D:\\codex_home\\projects\\skills\\consensus-citation-mapping\\toydata\\live_drill_first_contact_20260421T050805Z\\stage0\\sources\\citation_state.sqlite",
+  "artifacts_dir": "D:\\codex_home\\projects\\skills\\consensus-citation-mapping\\toydata\\live_drill_first_contact_20260421T050805Z\\consensus\\artifacts",
+  "checks": [
+    {
+      "name": "claims_required_columns",
+      "passed": true,
+      "detail": "claims contains required columns."
+    },
+    {
+      "name": "search_logs_required_columns",
+      "passed": true,
+      "detail": "search_logs contains required columns."
+    },
+    {
+      "name": "all_citation_claims_have_saved_search_trail",
+      "passed": true,
+      "detail": "Claims missing saved search results: 0"
+    },
+    {
+      "name": "stage0_search_cache_is_detected",
+      "passed": true,
+      "detail": "Reusable stage0 search rows detected: 1"
+    }
+  ],
+  "failures": [],
+  "warnings": [],
+  "unchecked": []
+}

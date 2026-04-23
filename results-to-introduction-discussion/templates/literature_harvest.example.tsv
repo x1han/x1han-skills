@@ -1,0 +1,2 @@
+claim_id	query	raw_result_path	stage0_decision	note
+C1	example query	sources/search_c1.json	stage0_needs_consensus_validation	Example harvested search cache.

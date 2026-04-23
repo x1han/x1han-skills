@@ -1,0 +1,90 @@
+{
+  "stages": [
+    {
+      "stage": 1,
+      "name": "scope-and-anchor",
+      "auto_advance": true
+    },
+    {
+      "stage": 2,
+      "name": "query-the-claim",
+      "auto_advance": true
+    },
+    {
+      "stage": 3,
+      "name": "register-consensus-candidates",
+      "auto_advance": true
+    },
+    {
+      "stage": 4,
+      "name": "evidence-depth-triage",
+      "auto_advance": true
+    },
+    {
+      "stage": 5,
+      "name": "register-claim-support",
+      "auto_advance": true
+    },
+    {
+      "stage": 6,
+      "name": "resolve-claim-status",
+      "auto_advance": true,
+      "post_human_gate": {
+        "name": "evidence-decision-gate",
+        "resolution_file": "approvals/evidence_gate_resolution.json",
+        "pending_files": [
+          "decision_queue/needs_full_text.tsv",
+          "decision_queue/suggested_deletions.tsv",
+          "decision_queue/blocked_claims.tsv"
+        ],
+        "freshness_sources": [
+          "decision_queue/needs_full_text.tsv",
+          "decision_queue/suggested_deletions.tsv",
+          "decision_queue/blocked_claims.tsv"
+        ],
+        "require_pending_rows": true
+      }
+    },
+    {
+      "stage": 7,
+      "name": "sql-completeness-audit",
+      "auto_advance": true
+    },
+    {
+      "stage": 8,
+      "name": "number-references",
+      "auto_advance": true
+    },
+    {
+      "stage": 9,
+      "name": "export-pre-insertion-tsvs",
+      "auto_advance": true
+    },
+    {
+      "stage": 10,
+      "name": "approval-gated-insertion",
+      "auto_advance": true,
+      "pre_human_gate": {
+        "name": "insertion-approval-gate",
+        "resolution_file": "approvals/insertion_approval.json",
+        "pending_files": [],
+        "freshness_sources": [
+          "gate_09_report.json",
+          "exports/citation_registry_export.tsv",
+          "exports/citation_occurrences.tsv"
+        ],
+        "require_pending_rows": false
+      }
+    },
+    {
+      "stage": 11,
+      "name": "adjacent-overlap-audit",
+      "auto_advance": true
+    },
+    {
+      "stage": 12,
+      "name": "final-human-review-tsv",
+      "auto_advance": true
+    }
+  ]
+}

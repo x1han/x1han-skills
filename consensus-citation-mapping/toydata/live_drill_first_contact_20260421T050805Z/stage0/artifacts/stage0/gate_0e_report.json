@@ -1,0 +1,35 @@
+{
+  "stage": "0e",
+  "passed": true,
+  "checked_at": "2026-04-21T05:09:59.274664+00:00",
+  "manifest_path": "D:\\codex_home\\projects\\skills\\consensus-citation-mapping\\toydata\\live_drill_first_contact_20260421T050805Z\\stage0\\artifacts\\stage0\\stage0_manifest.json",
+  "checks": [
+    {
+      "name": "stage0_manifest.json_exists",
+      "passed": true,
+      "detail": "Expected artifact: D:\\codex_home\\projects\\skills\\consensus-citation-mapping\\toydata\\live_drill_first_contact_20260421T050805Z\\stage0\\artifacts\\stage0\\stage0_manifest.json"
+    },
+    {
+      "name": "narrative_modules.tsv_exists",
+      "passed": true,
+      "detail": "Expected artifact: D:\\codex_home\\projects\\skills\\consensus-citation-mapping\\toydata\\live_drill_first_contact_20260421T050805Z\\stage0\\artifacts\\stage0\\narrative_modules.tsv"
+    },
+    {
+      "name": "section_claim_map.tsv_exists",
+      "passed": true,
+      "detail": "Expected artifact: D:\\codex_home\\projects\\skills\\consensus-citation-mapping\\toydata\\live_drill_first_contact_20260421T050805Z\\stage0\\artifacts\\stage0\\section_claim_map.tsv"
+    },
+    {
+      "name": "literature_harvest.tsv_exists",
+      "passed": true,
+      "detail": "Expected artifact: D:\\codex_home\\projects\\skills\\consensus-citation-mapping\\toydata\\live_drill_first_contact_20260421T050805Z\\stage0\\artifacts\\stage0\\literature_harvest.tsv"
+    },
+    {
+      "name": "handoff_bundle.json_exists",
+      "passed": true,
+      "detail": "Expected artifact: D:\\codex_home\\projects\\skills\\consensus-citation-mapping\\toydata\\live_drill_first_contact_20260421T050805Z\\stage0\\artifacts\\stage0\\handoff_bundle.json"
+    }
+  ],
+  "failures": [],
+  "warnings": []
+}

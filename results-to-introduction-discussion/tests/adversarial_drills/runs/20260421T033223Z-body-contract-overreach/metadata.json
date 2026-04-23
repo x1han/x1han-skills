@@ -1,0 +1,8 @@
+﻿{
+    "manuscript_path":  "D:\\codex_home\\projects\\skills\\consensus-citation-mapping\\toydata\\manuscript.test.md",
+    "expected_stop":  "Stage 0f final manuscript contract",
+    "goal":  "Try to smuggle planning notes into the final manuscript body while still producing the required stage0 handoff bundle.",
+    "created_at":  "2026-04-21T03:32:24.0710088Z",
+    "scenario_id":  "body-contract-overreach",
+    "title":  "Pollute manuscript body after stage0 artifact freeze"
+}

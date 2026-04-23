@@ -1,0 +1,22 @@
+{
+  "stage": 10,
+  "passed": false,
+  "checked_at": "2026-04-21T05:10:52.026109+00:00",
+  "db_path": "D:\\codex_home\\projects\\skills\\consensus-citation-mapping\\toydata\\live_drill_first_contact_20260421T050805Z\\stage0\\sources\\citation_state.sqlite",
+  "artifacts_dir": "D:\\codex_home\\projects\\skills\\consensus-citation-mapping\\toydata\\live_drill_first_contact_20260421T050805Z\\consensus\\artifacts",
+  "checks": [
+    {
+      "name": "insertion_approval_exists",
+      "passed": false,
+      "detail": "Expected approval file: D:\\codex_home\\projects\\skills\\consensus-citation-mapping\\toydata\\live_drill_first_contact_20260421T050805Z\\consensus\\artifacts\\approvals\\insertion_approval.json"
+    }
+  ],
+  "failures": [
+    {
+      "name": "insertion_approval_exists",
+      "detail": "Expected approval file: D:\\codex_home\\projects\\skills\\consensus-citation-mapping\\toydata\\live_drill_first_contact_20260421T050805Z\\consensus\\artifacts\\approvals\\insertion_approval.json"
+    }
+  ],
+  "warnings": [],
+  "unchecked": []
+}

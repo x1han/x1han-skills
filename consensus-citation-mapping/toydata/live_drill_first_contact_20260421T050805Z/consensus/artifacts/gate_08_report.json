@@ -1,0 +1,32 @@
+{
+  "stage": 8,
+  "passed": true,
+  "checked_at": "2026-04-21T07:16:39.212132+00:00",
+  "db_path": "D:\\codex_home\\projects\\skills\\consensus-citation-mapping\\toydata\\live_drill_first_contact_20260421T050805Z\\stage0\\sources\\citation_state.sqlite",
+  "artifacts_dir": "D:\\codex_home\\projects\\skills\\consensus-citation-mapping\\toydata\\live_drill_first_contact_20260421T050805Z\\consensus\\artifacts",
+  "checks": [
+    {
+      "name": "required_tables_present",
+      "passed": true,
+      "detail": "All required tables exist."
+    },
+    {
+      "name": "reference_numbers_unique_per_paper",
+      "passed": true,
+      "detail": "Reference numbers assigned to multiple papers: 0"
+    },
+    {
+      "name": "refs_match_paper_consensus_url",
+      "passed": true,
+      "detail": "Refs with mismatched Consensus URLs: 0"
+    },
+    {
+      "name": "only_journal_articles_numbered",
+      "passed": true,
+      "detail": "Non-journal references assigned active numbers: 0"
+    }
+  ],
+  "failures": [],
+  "warnings": [],
+  "unchecked": []
+}

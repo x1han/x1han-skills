@@ -1,0 +1,10 @@
+{
+  "draft_manuscript_path": "toydata/manuscript.stage0.md",
+  "sqlite_path": "sources/citation_state.sqlite",
+  "required_next_skill": "consensus-citation-mapping",
+  "artifacts": {
+    "narrative_modules_tsv": "artifacts/stage0/narrative_modules.tsv",
+    "section_claim_map_tsv": "artifacts/stage0/section_claim_map.tsv",
+    "literature_harvest_tsv": "artifacts/stage0/literature_harvest.tsv"
+  }
+}

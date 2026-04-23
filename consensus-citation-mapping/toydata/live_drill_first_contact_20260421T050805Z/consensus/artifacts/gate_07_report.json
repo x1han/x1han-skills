@@ -1,0 +1,42 @@
+{
+  "stage": 7,
+  "passed": true,
+  "checked_at": "2026-04-21T07:16:39.116243+00:00",
+  "db_path": "D:\\codex_home\\projects\\skills\\consensus-citation-mapping\\toydata\\live_drill_first_contact_20260421T050805Z\\stage0\\sources\\citation_state.sqlite",
+  "artifacts_dir": "D:\\codex_home\\projects\\skills\\consensus-citation-mapping\\toydata\\live_drill_first_contact_20260421T050805Z\\consensus\\artifacts",
+  "checks": [
+    {
+      "name": "required_tables_present",
+      "passed": true,
+      "detail": "All required tables exist."
+    },
+    {
+      "name": "final_support_rows_link_to_papers",
+      "passed": true,
+      "detail": "Final-eligible support rows missing papers: 0"
+    },
+    {
+      "name": "final_papers_have_required_metadata",
+      "passed": true,
+      "detail": "Final-eligible papers missing required metadata: 0"
+    },
+    {
+      "name": "final_urls_are_stable_consensus_urls",
+      "passed": true,
+      "detail": "Final-eligible papers with non-stable Consensus URLs: 0"
+    },
+    {
+      "name": "no_final_support_needs_unread_fulltext",
+      "passed": true,
+      "detail": "Final-eligible support rows still marked fulltext_needed: 0"
+    },
+    {
+      "name": "no_conflicting_reference_assignments",
+      "passed": true,
+      "detail": "Papers with conflicting reference numbers: 0"
+    }
+  ],
+  "failures": [],
+  "warnings": [],
+  "unchecked": []
+}
