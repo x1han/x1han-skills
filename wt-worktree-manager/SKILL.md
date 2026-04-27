@@ -8,7 +8,7 @@ description: Use when managing many Worktrunk worktrees, especially to return to
 
 Use this skill for worktree governance, not code review.
 
-Core rule: start from the main worktree, inventory with Worktrunk metadata first, auto-remove only low-risk worktrees, and keep merge and long-lived decisions human-guided.
+Core rule: start from the main worktree, inventory with Worktrunk metadata first, verify with raw git when metadata is ambiguous, auto-remove only low-risk worktrees, and keep merge and long-lived decisions human-guided.
 
 ## Preconditions
 
@@ -26,7 +26,8 @@ Core rule: start from the main worktree, inventory with Worktrunk metadata first
    - `wt step`
    - `wt hook`
 
-If Worktrunk still is not callable after installation, stop and report the blocker instead of improvising with raw `git worktree` commands.
+If Worktrunk is not callable, stop and report the blocker.
+If Worktrunk is callable but the target state is ambiguous, verify with raw git before taking destructive action.
 
 ## Standard Workflow
 
@@ -34,7 +35,7 @@ If Worktrunk still is not callable after installation, stop and report the block
 
 Before any governance pass:
 - switch back to the main worktree
-- switch to `main` or `master`
+- switch to the repo's default working branch if known, otherwise `main` or `master`
 - confirm the current branch and root
 
 Do not delete or merge from an arbitrary child worktree when the main worktree is available.
@@ -51,6 +52,7 @@ Allowed sources:
 - `git status --short`
 - `git rev-list --left-right --count <default_branch>...<branch>`
 - `git log --oneline -1 <branch>`
+- path existence checks for listed worktrees
 
 Do not read by default:
 - source files
@@ -58,14 +60,17 @@ Do not read by default:
 - `AGENTS.md`
 - plans
 - logs
-- task output files
+- large task output files
 
-### 3. Triage into four buckets
+Small diagnostic reads are allowed only when needed to explain broken worktree registration or command-target mismatch.
+
+### 3. Triage into buckets
 
 Classify every non-main worktree into exactly one primary bucket:
 - `REMOVE_NOW`
 - `REVIEW_FOR_MERGE`
 - `LONG_LIVED_CANDIDATE`
+- `BROKEN_REGISTRATION`
 - `NEEDS_CONFIRMATION`
 
 Use these rules:
@@ -73,14 +78,14 @@ Use these rules:
 - `REMOVE_NOW`
   - not current
   - not main worktree
-  - no uncommitted changes
+  - no meaningful uncommitted changes
   - no ongoing merge/rebase/conflict state
   - integrated with or identical to the default branch
 
 - `REVIEW_FOR_MERGE`
   - not current
   - not main worktree
-  - no uncommitted changes
+  - no meaningful uncommitted changes
   - ahead of the default branch
   - not already integrated
   - looks worth reviewing for merge instead of immediate deletion
@@ -91,13 +96,21 @@ Use these rules:
   - locked or otherwise looks intentionally preserved
   - should not be treated as disposable until the user confirms
 
+- `BROKEN_REGISTRATION`
+  - Worktrunk output and git output disagree
+  - branch, path, and registration do not resolve cleanly
+  - listed path is missing
+  - remove/inspect commands fail because the target is not a valid working tree
+
 - `NEEDS_CONFIRMATION`
-  - has uncommitted changes but does not clearly belong in another bucket
+  - has uncommitted changes and does not clearly belong elsewhere
   - is not clearly long-lived, but also should not be deleted automatically
   - is not clearly worth merging, but also should not be discarded automatically
-  - has ambiguous metadata or a state that is too messy for low-token classification
+  - metadata is too noisy or ambiguous for low-token classification
 
 If metadata alone is insufficient, use `NEEDS_CONFIRMATION` instead of guessing. Do not escalate to content-level review without explicit approval.
+
+Meaningful changes means probable source or config work, not only generated noise such as build outputs, caches, or lock residue.
 
 ### 4. Auto-remove `REMOVE_NOW`
 
@@ -108,7 +121,8 @@ Default behavior:
 Execution rule:
 - remain anchored in the main worktree while planning
 - for each `REMOVE_NOW` branch:
-  - switch to that branch's worktree with `wt switch <branch>`
+  - confirm branch, path, and registration resolve consistently
+  - switch to that branch's worktree with `wt switch <branch>` when needed
   - run `wt remove`
   - switch back to the main worktree
 
@@ -159,11 +173,20 @@ For each `LONG_LIVED_CANDIDATE`:
    - `NOT_LONG_LIVED`
 4. Review confirmed long-lived worktrees to see whether they should remain open or now be merged.
 
+### 7. Diagnose `BROKEN_REGISTRATION`
+
+For each `BROKEN_REGISTRATION` case:
+1. Verify branch, path, registration, and path existence separately.
+2. Report the mismatch plainly.
+3. Do not merge or auto-remove until the target is resolved confidently.
+4. Prefer the smallest cleanup that restores a trustworthy inventory.
+
 ## Quick Reference
 
 - return to the main branch: `<wt> switch main` or `<wt> switch master`
 - inspect all worktrees: `<wt> list`
 - inspect structured metadata: `<wt> list --format=json --full`
+- verify registrations: `git worktree list --porcelain`
 - remove low-risk disposable worktrees: `<wt> remove`
 - merge a reviewed branch and clean it up: `<wt> merge <default-branch>`
 - inspect configuration or shell integration: `<wt> config`
@@ -182,11 +205,17 @@ For long-lived candidates, also report:
 - `inference`
 - `question_for_user`
 
+For broken registrations, also report:
+- `observed_mismatch`
+- `verified_truth_source`
+
 ## Common Mistakes
 
 - Reading every worktree's files during triage instead of using metadata first.
 - Treating “mergeable” as identical to “should be merged”.
 - Auto-preserving long-lived candidates without asking the user.
 - Treating all locked worktrees as persistent.
-- Removing worktrees before returning to the main branch.
-- Falling back to raw git commands before trying `wt switch`, `wt list`, `wt remove`, and `wt merge`.
+- Removing worktrees before returning to the main worktree.
+- Treating generated noise as meaningful unfinished work.
+- Using raw git as the primary interface instead of as a verification layer.
+- Deleting or merging when branch, path, and registration do not agree.
