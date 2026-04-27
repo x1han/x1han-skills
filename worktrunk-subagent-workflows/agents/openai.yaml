@@ -1,4 +1,0 @@
-interface:
-  display_name: "Worktrunk Subagent Workflows"
-  short_description: "Manage many Worktrunk worktrees for agent-heavy Git workflows."
-  default_prompt: "Use $worktrunk-subagent-workflows to manage a large set of Worktrunk worktrees for parallel subagent work."
