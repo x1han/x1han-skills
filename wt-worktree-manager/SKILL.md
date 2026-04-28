@@ -1,6 +1,6 @@
 ---
 name: wt-worktree-manager
-description: Use when managing many Worktrunk worktrees, especially to return to the main branch, run low-token audits, auto-remove safe worktrees, semi-automate merge candidates, and confirm long-lived worktrees with the user.
+description: Use when managing many Worktrunk worktrees, especially to move the Claude session to the main worktree, run low-token audits, auto-remove safe worktrees, semi-automate merge candidates, and confirm long-lived worktrees with the user.
 ---
 # WT Worktree Manager
 
@@ -8,7 +8,7 @@ description: Use when managing many Worktrunk worktrees, especially to return to
 
 Use this skill for worktree governance, not code review.
 
-Core rule: start from the main worktree, inventory with Worktrunk metadata first, verify with raw git when metadata is ambiguous, auto-remove only low-risk worktrees, and keep merge and long-lived decisions human-guided.
+Core rule: start with the Claude session directory attached to the main worktree, inventory with Worktrunk metadata first, verify with raw git when metadata is ambiguous, auto-remove only low-risk worktrees, and keep merge and long-lived decisions human-guided.
 
 ## Preconditions
 
@@ -18,24 +18,24 @@ Core rule: start from the main worktree, inventory with Worktrunk metadata first
    - If neither exists, install Worktrunk first.
 2. Verify the resolved command with `--version`.
 3. Prefer these commands whenever they can express the intent:
-   - `wt switch`
    - `wt list`
    - `wt remove`
    - `wt merge`
    - `wt config`
    - `wt step`
    - `wt hook`
+   - use Claude's own session/worktree controls, not `wt switch`, when you need to move the Claude session directory
 
 If Worktrunk is not callable, stop and report the blocker.
 If Worktrunk is callable but the target state is ambiguous, verify with raw git before taking destructive action.
 
 ## Standard Workflow
 
-### 1. Return to the main worktree
+### 1. Attach the Claude session to the main worktree
 
 Before any governance pass:
-- switch back to the main worktree
-- switch to the repo's default working branch if known, otherwise `main` or `master`
+- change the Claude session directory to the main worktree
+- if the repo's default working branch is known, ensure the session is attached to that branch; otherwise use `main` or `master`
 - confirm the current branch and root
 
 Do not delete or merge from an arbitrary child worktree when the main worktree is available.
@@ -119,12 +119,12 @@ Default behavior:
 - remove them immediately
 
 Execution rule:
-- remain anchored in the main worktree while planning
+- remain anchored with the Claude session directory attached to the main worktree while planning
 - for each `REMOVE_NOW` branch:
   - confirm branch, path, and registration resolve consistently
-  - switch to that branch's worktree with `wt switch <branch>` when needed
+  - inspect other worktrees from the main session when metadata is sufficient; only move the Claude session directory if direct inspection is truly required
   - run `wt remove`
-  - switch back to the main worktree
+  - ensure the Claude session directory is re-attached to the main worktree before continuing
 
 Only stop automatic removal for a candidate if:
 - the worktree unexpectedly becomes the current protected worktree
@@ -183,7 +183,7 @@ For each `BROKEN_REGISTRATION` case:
 
 ## Quick Reference
 
-- return to the main branch: `<wt> switch main` or `<wt> switch master`
+- attach the Claude session to the main or default-branch worktree before governance
 - inspect all worktrees: `<wt> list`
 - inspect structured metadata: `<wt> list --format=json --full`
 - verify registrations: `git worktree list --porcelain`
@@ -215,7 +215,7 @@ For broken registrations, also report:
 - Treating “mergeable” as identical to “should be merged”.
 - Auto-preserving long-lived candidates without asking the user.
 - Treating all locked worktrees as persistent.
-- Removing worktrees before returning to the main worktree.
+- Removing worktrees before ensuring the Claude session is attached to the main worktree.
 - Treating generated noise as meaningful unfinished work.
 - Using raw git as the primary interface instead of as a verification layer.
 - Deleting or merging when branch, path, and registration do not agree.
