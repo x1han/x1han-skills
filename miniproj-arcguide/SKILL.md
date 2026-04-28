@@ -20,6 +20,8 @@ Prefer the smallest durable project structure that keeps shipped software, local
 1. **Single ownership per layer**
    - Shipped software and local workflow material should have explicit, separate homes.
    - In the preferred pattern below, `source/` owns shipped software and `workflow/` owns local-only plans, specs, notes, and migration docs.
+   - Generic reference layout example only: `outer=/data/user/software/proj-name`, `inner=/data/user/software/proj-name/source`, `workflow=/data/user/software/proj-name/workflow`.
+   - Treat these paths as an illustrative pattern, not as verified project facts.
 
 2. **Git boundaries stay explicit**
    - If both a workspace layer and a software-repository layer exist, they must have distinct responsibilities.
@@ -115,21 +117,26 @@ Do not use this skill for:
 
 ## Required actions when applying this skill
 
-1. Establish or verify the split between shipped software and local workflow material.
-2. Ensure the software repository layer owns remotes, branches, releases, and worktrees.
-3. Create or update project instruction files at the appropriate layers.
-4. Add the layered operating manual to those `CLAUDE.md` files so future sessions inherit the exact workspace-layer vs repo-layer rules without replacing existing project guidance.
-5. Verify that both layer-specific `CLAUDE.md` files are updated consistently and remain boundary-pure:
+1. Verify the actual project boundaries before applying the pattern to a real repository:
+   - confirm the real outer layer path
+   - confirm the real inner software-repository root
+   - confirm the real workflow-material location
+   - do not map the generic reference layout onto a concrete project until these are verified
+2. Establish or verify the split between shipped software and local workflow material.
+3. Ensure the software repository layer owns remotes, branches, releases, and worktrees.
+4. Create or update project instruction files at the appropriate layers.
+5. Add the layered operating manual to those `CLAUDE.md` files so future sessions inherit the exact workspace-layer vs repo-layer rules without replacing existing project guidance.
+6. Verify that both layer-specific `CLAUDE.md` files are updated consistently and remain boundary-pure:
    - the outer file documents workspace ownership, local-only material, commit ordering, and high-level worktree policy
    - the inner file documents software-repository authority, software worktree ownership, remote/branch/release ownership, and risky git checks
-6. Add a concise “surgical operating rules” section to project instructions covering:
+7. Add a concise “surgical operating rules” section to project instructions covering:
    - how to identify the current layer before risky git actions
    - which layer owns remotes, releases, and worktrees
    - commit ordering when both layers change
    - disposable-by-default software worktree lifecycle
-7. Update migrated paths in markdown and workflow docs.
-8. Make commit rules explicit when both software-layer and workspace-layer history exist.
-9. Verify the new structure before claiming the migration or setup is complete.
+8. Update migrated paths in markdown and workflow docs.
+9. Make commit rules explicit when both software-layer and workspace-layer history exist.
+10. Verify the new structure before claiming the migration or setup is complete.
 
 ## Commit rules
 
@@ -146,6 +153,7 @@ Do not use this skill for:
 - Moving an active project in one shot instead of using copy-then-clean.
 - Leaving old path references in markdown and workflow docs after migration.
 - Letting local-only workflow state depend on ignored or untracked files inside the software repository.
+- Overfitting the generic layered example to a concrete project path before verifying the real outer layer, inner repository root, and workflow-material location.
 
 ## Expected outcome
 
