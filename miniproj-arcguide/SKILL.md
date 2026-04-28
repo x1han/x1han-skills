@@ -31,9 +31,13 @@ Prefer the smallest durable project structure that keeps shipped software, local
    - The outer `CLAUDE.md` governs the workspace layer only.
    - The inner `CLAUDE.md` governs the software-repository layer only.
    - If the operating model changes, update both layers together so their boundaries stay aligned.
+   - Recommended writing rule for the outer file: lead with workspace scope, ownership, workflow-material location, commit ordering, and high-level worktree policy; do not make the outer file the primary home for software architecture, release authority, or software command guidance.
+   - Recommended writing rule for the inner file: lead with software-repository scope, shipped-software authority, software worktree ownership, remote/branch/release ownership, risky-git checks, and implementation context; do not make the inner file the primary home for workspace-local archival or process guidance.
+   - Keep cross-layer references short and declarative; avoid duplicating the full operating manual in both files when a boundary statement or pointer is enough.
 
 4. **Project-instruction guidance must be propagated**
-   - When applying this skill to a project, copy the layered operating rules into that project's new or existing `CLAUDE.md` files.
+   - When applying this skill to a project, add the layered operating manual to that project's new or existing `CLAUDE.md` files. This is a required implementation step, not optional reference material.
+   - Treat this as augmenting the project's instruction files, not replacing the existing `CLAUDE.md` content unless the user explicitly asks for a rewrite.
    - The outer `CLAUDE.md` should describe workspace layout, git ownership split, local-only workflow material, and high-level worktree policy.
    - The inner `CLAUDE.md` should describe software-repository authority, remote/branch/release ownership, and repo-layer worktree rules.
 
@@ -114,15 +118,18 @@ Do not use this skill for:
 1. Establish or verify the split between shipped software and local workflow material.
 2. Ensure the software repository layer owns remotes, branches, releases, and worktrees.
 3. Create or update project instruction files at the appropriate layers.
-4. Propagate the layered operating model into those `CLAUDE.md` files so future sessions inherit the exact workspace-layer vs repo-layer rules.
-5. Add a concise “surgical operating rules” section to project instructions covering:
+4. Add the layered operating manual to those `CLAUDE.md` files so future sessions inherit the exact workspace-layer vs repo-layer rules without replacing existing project guidance.
+5. Verify that both layer-specific `CLAUDE.md` files are updated consistently and remain boundary-pure:
+   - the outer file documents workspace ownership, local-only material, commit ordering, and high-level worktree policy
+   - the inner file documents software-repository authority, software worktree ownership, remote/branch/release ownership, and risky git checks
+6. Add a concise “surgical operating rules” section to project instructions covering:
    - how to identify the current layer before risky git actions
    - which layer owns remotes, releases, and worktrees
    - commit ordering when both layers change
    - disposable-by-default software worktree lifecycle
-6. Update migrated paths in markdown and workflow docs.
-7. Make commit rules explicit when both software-layer and workspace-layer history exist.
-8. Verify the new structure before claiming the migration or setup is complete.
+7. Update migrated paths in markdown and workflow docs.
+8. Make commit rules explicit when both software-layer and workspace-layer history exist.
+9. Verify the new structure before claiming the migration or setup is complete.
 
 ## Commit rules
 
