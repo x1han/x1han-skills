@@ -10,8 +10,10 @@ HOOKS_DIR = Path(__file__).resolve().parents[1] / "hooks"
 if str(HOOKS_DIR) not in sys.path:
     sys.path.insert(0, str(HOOKS_DIR))
 
-from common import human_blocked_evidence_is_valid
-from hook_settings import uninstall_hook_set
+from validate_completion import run as validate_completion
+
+
+ACTIVE_STATUSES = {"active", "needs_review", "rework_required", "approved"}
 
 
 def load_stdin_json() -> dict:
@@ -35,28 +37,71 @@ def resolve_run_root(project_dir: Path, run_root_arg: str) -> Path:
     return project_dir / candidate
 
 
+def hook_run_root_arg(project_dir: Path, run_root: Path) -> str:
+    try:
+        return run_root.relative_to(project_dir).as_posix()
+    except ValueError:
+        return str(run_root)
+
+
+def settings_markers(project_dir: Path) -> dict:
+    settings_path = project_dir / ".claude" / "settings.local.json"
+    if not settings_path.exists():
+        return {}
+    settings = load_json(settings_path)
+    root = settings.get("claudeYoloUntilDone", {})
+    if not isinstance(root, dict):
+        return {}
+    runs = root.get("runs", {})
+    return runs if isinstance(runs, dict) else {}
+
+
+def workflow_marker_exists(project_dir: Path, run_root: Path) -> bool:
+    candidate_keys = {str(run_root), run_root.as_posix()}
+    try:
+        candidate_keys.add(run_root.relative_to(project_dir).as_posix())
+    except ValueError:
+        pass
+    return any(key in settings_markers(project_dir) for key in candidate_keys)
+
+
+def build_block_payload(reason: str, system_message: str | None = None) -> dict:
+    payload = {"decision": "block", "reason": reason}
+    if system_message:
+        payload["systemMessage"] = system_message
+    return payload
+
+
+def active_workflow_message(run_root: Path, state: dict) -> str:
+    return " ".join(
+        [
+            f"Workflow still active in {run_root / 'state.json'}.",
+            f"Status={state.get('status')}.",
+            f"Owner={state.get('owner')}.",
+            f"Next action={state.get('next_action')}.",
+            "Reload durable state and continue the workflow instead of sending an ordinary progress reply.",
+        ]
+    )
+
+
 def session_start(project_dir: Path, run_root: Path) -> int:
-    run_state_path = run_root / "run_state.json"
-    if not run_state_path.exists():
+    state_path = run_root / "state.json"
+    if not state_path.exists():
         return 0
 
-    run_state = load_json(run_state_path)
-    lifecycle_state = run_state.get("lifecycle_state", "active")
-    if lifecycle_state in {"paused", "deactivated"}:
-        return 0
-    if not run_state.get("workflow_active"):
+    state = load_json(state_path)
+    if state.get("status") == "complete":
         return 0
 
     additional_context = "\n".join(
         [
-            "A claude-yolo-until-done run bundle appears active for this project based on run_state.json.",
+            "A lightweight worker-watcher workflow is active for this project.",
             f"Run bundle: {run_root}",
-            f"Current stage: {run_state.get('current_stage')}",
-            f"Current target: {run_state.get('current_target')}",
-            f"Current issue: {run_state.get('current_issue')}",
-            f"Next action: {run_state.get('next_action')}",
-            "Re-validate runtime assumptions and continue from the bundle on disk instead of trusting this note alone.",
-            "Do not stop unless completion_ready is true or a structured human-blocked condition has been re-validated.",
+            f"Status: {state.get('status')}",
+            f"Owner: {state.get('owner')}",
+            f"Goal: {state.get('goal')}",
+            f"Next action: {state.get('next_action')}",
+            "Reload state.json and continue from the durable state on disk.",
         ]
     )
     payload = {
@@ -73,58 +118,90 @@ def stop(project_dir: Path, run_root: Path, hook_input: dict) -> int:
     if hook_input.get("stop_hook_active") is True:
         return 0
 
-    run_state_path = run_root / "run_state.json"
-    if not run_state_path.exists():
+    state_path = run_root / "state.json"
+    if not state_path.exists():
+        if workflow_marker_exists(project_dir, run_root):
+            print(json.dumps(build_block_payload(f"Workflow marker exists but {state_path} is missing; fail closed."), ensure_ascii=True))
         return 0
 
-    run_state = load_json(run_state_path)
-    lifecycle_state = run_state.get("lifecycle_state", "active")
-    if lifecycle_state in {"paused", "deactivated"}:
-        return 0
-    if not run_state.get("workflow_active"):
+    state = load_json(state_path)
+    status = state.get("status")
+    if status in ACTIVE_STATUSES:
+        reason = f"Workflow status is {status}; continue the current goal instead of stopping."
+        print(json.dumps(build_block_payload(reason), ensure_ascii=True))
         return 0
 
-    if run_state.get("human_blocked") is True:
-        valid_blocker, _ = human_blocked_evidence_is_valid(run_root, run_state)
-        if valid_blocker:
-            return 0
+    if status == "complete":
+        report = validate_completion(run_root)
+        if not report.get("passed"):
+            print(
+                json.dumps(
+                    build_block_payload("Workflow says complete but completion validation still fails."),
+                    ensure_ascii=True,
+                )
+            )
+        return 0
 
-    reason = (
-        "claude-yolo-until-done is still active. "
-        f"Current stage: {run_state.get('current_stage')}. "
-        f"Next action: {run_state.get('next_action')}. "
-        f"Reload {run_state_path}, re-validate the bundle state, continue the current gate, and do not stop yet."
-    )
-    print(json.dumps({"decision": "block", "reason": reason}, ensure_ascii=True))
+    return 0
+
+
+def user_prompt_submit(project_dir: Path, run_root: Path, hook_input: dict) -> int:
+    state_path = run_root / "state.json"
+    if not state_path.exists():
+        if workflow_marker_exists(project_dir, run_root):
+            print(
+                json.dumps(
+                    build_block_payload(
+                        f"Workflow marker exists but {state_path} is missing; fail closed.",
+                        f"Reload {state_path} before continuing.",
+                    ),
+                    ensure_ascii=True,
+                )
+            )
+        return 0
+
+    state = load_json(state_path)
+    status = state.get("status")
+    if status in ACTIVE_STATUSES:
+        print(
+            json.dumps(
+                build_block_payload(
+                    f"Active workflow requires {state.get('next_action')} before ordinary user-facing progress replies.",
+                    active_workflow_message(run_root, state),
+                ),
+                ensure_ascii=True,
+            )
+        )
     return 0
 
 
 def session_end(project_dir: Path, run_root: Path, settings_file: str) -> int:
-    run_state_path = run_root / "run_state.json"
-    if not run_state_path.exists():
+    state_path = run_root / "state.json"
+    if not state_path.exists():
         return 0
 
-    run_state = load_json(run_state_path)
-    lifecycle_state = run_state.get("lifecycle_state", "active")
-    should_cleanup = (
-        (run_state.get("completion_ready") is True and run_state.get("workflow_active") is False)
-        or lifecycle_state == "deactivated"
-    )
-    if not should_cleanup:
+    state = load_json(state_path)
+    if state.get("status") != "complete":
         return 0
+
+    report = validate_completion(run_root)
+    if not report.get("passed"):
+        return 0
+
+    from hook_settings import uninstall_hook_set
 
     settings_path = (project_dir / settings_file).resolve()
     bridge_path = Path(__file__).resolve()
     python_exe = Path(sys.executable).resolve()
-    uninstall_hook_set(settings_path, python_exe, bridge_path, str(run_root), settings_file)
+    uninstall_hook_set(settings_path, python_exe, bridge_path, hook_run_root_arg(project_dir, run_root), settings_file)
     return 0
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Claude Code hook bridge for claude-yolo-until-done.")
-    parser.add_argument("--event", required=True, choices=["session-start", "stop", "session-end"])
+    parser.add_argument("--event", required=True, choices=["session-start", "stop", "user-prompt-submit", "session-end"])
     parser.add_argument("--project-dir", required=True, help="Claude project directory")
-    parser.add_argument("--run-root", default="artifacts/yolo", help="Run bundle root relative to the project dir unless absolute")
+    parser.add_argument("--run-root", default=".yolo", help="Run bundle root relative to the project dir unless absolute")
     parser.add_argument("--settings-file", default=".claude/settings.local.json", help="Settings file path relative to the project dir")
     args = parser.parse_args()
 
@@ -136,6 +213,8 @@ def main() -> int:
         return session_start(project_dir, run_root)
     if args.event == "stop":
         return stop(project_dir, run_root, hook_input)
+    if args.event == "user-prompt-submit":
+        return user_prompt_submit(project_dir, run_root, hook_input)
     if args.event == "session-end":
         return session_end(project_dir, run_root, args.settings_file)
     return 2

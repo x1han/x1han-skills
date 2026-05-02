@@ -12,7 +12,7 @@ from hook_settings import uninstall_hook_set
 def main() -> int:
     parser = argparse.ArgumentParser(description="Remove recommended Claude Code local hooks for claude-yolo-until-done.")
     parser.add_argument("--project-dir", required=True, help="Target Claude Code project directory")
-    parser.add_argument("--run-root", default="artifacts/yolo", help="Run bundle root relative to the project directory")
+    parser.add_argument("--run-root", default=".yolo", help="Run bundle root relative to the project directory")
     parser.add_argument("--settings-file", default=".claude/settings.local.json", help="Settings file path relative to the project directory")
     args = parser.parse_args()
 

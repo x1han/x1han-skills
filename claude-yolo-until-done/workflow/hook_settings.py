@@ -6,15 +6,21 @@ import sys
 from pathlib import Path
 
 
+USER_PROMPT_EVENT = "UserPromptSubmit"
+
+
 def load_json(path: Path) -> dict:
     if not path.exists():
         return {}
     return json.loads(path.read_text(encoding="utf-8-sig"))
 
 
-def write_json(path: Path, payload: dict) -> None:
+def write_json_if_changed(path: Path, payload: dict) -> None:
+    new_text = json.dumps(payload, indent=2, ensure_ascii=True) + "\n"
+    if path.exists() and path.read_text(encoding="utf-8") == new_text:
+        return
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(payload, indent=2, ensure_ascii=True) + "\n", encoding="utf-8")
+    path.write_text(new_text, encoding="utf-8")
 
 
 def normalize_run_root(run_root: str) -> str:
@@ -65,6 +71,23 @@ def build_stop_group(python_exe: Path, bridge_path: Path, run_root: str) -> dict
                 "command": f"\"{python_exe}\" \"{bridge_path}\" --event stop --project-dir \"$CLAUDE_PROJECT_DIR\" --run-root \"{normalized_run_root}\"",
             }
         ]
+    }
+
+
+def build_user_prompt_submit_group(python_exe: Path, bridge_path: Path, run_root: str) -> dict:
+    normalized_run_root = normalize_run_root(run_root)
+    return {
+        "metadata": {
+            "workflow": "claude-yolo-until-done",
+            "hook_role": USER_PROMPT_EVENT,
+            "run_root": normalized_run_root,
+        },
+        "hooks": [
+            {
+                "type": "command",
+                "command": f"\"{python_exe}\" \"{bridge_path}\" --event user-prompt-submit --project-dir \"$CLAUDE_PROJECT_DIR\" --run-root \"{normalized_run_root}\"",
+            }
+        ],
     }
 
 
@@ -125,15 +148,13 @@ def install_hook_set(settings_path: Path, python_exe: Path, bridge_path: Path, r
     normalized_run_root = normalize_run_root(run_root)
     upsert_event_hooks(settings, "SessionStart", build_session_start_group(python_exe, bridge_path, normalized_run_root))
     upsert_event_hooks(settings, "Stop", build_stop_group(python_exe, bridge_path, normalized_run_root))
+    upsert_event_hooks(settings, USER_PROMPT_EVENT, build_user_prompt_submit_group(python_exe, bridge_path, normalized_run_root))
     upsert_event_hooks(settings, "SessionEnd", build_session_end_group(python_exe, bridge_path, normalized_run_root, settings_file))
     workflow_markers(settings)[normalized_run_root] = {
         "workflow": "claude-yolo-until-done",
         "run_root": normalized_run_root,
-        "bridge_path": str(bridge_path),
-        "settings_file": settings_file,
-        "installed_with_python": str(python_exe),
     }
-    write_json(settings_path, settings)
+    write_json_if_changed(settings_path, settings)
     return settings
 
 
@@ -142,16 +163,15 @@ def uninstall_hook_set(settings_path: Path, python_exe: Path, bridge_path: Path,
     normalized_run_root = normalize_run_root(run_root)
     marker_root = settings.get("claudeYoloUntilDone", {})
     marker_runs = marker_root.get("runs", {}) if isinstance(marker_root, dict) else {}
-    marker = marker_runs.get(normalized_run_root, {}) if isinstance(marker_runs, dict) else {}
-    marker_settings_file = str(marker.get("settings_file", settings_file))
     remove_event_hooks(settings, "SessionStart", build_session_start_group(python_exe, bridge_path, normalized_run_root))
     remove_event_hooks(settings, "Stop", build_stop_group(python_exe, bridge_path, normalized_run_root))
-    remove_event_hooks(settings, "SessionEnd", build_session_end_group(python_exe, bridge_path, normalized_run_root, marker_settings_file))
+    remove_event_hooks(settings, USER_PROMPT_EVENT, build_user_prompt_submit_group(python_exe, bridge_path, normalized_run_root))
+    remove_event_hooks(settings, "SessionEnd", build_session_end_group(python_exe, bridge_path, normalized_run_root, settings_file))
     if isinstance(marker_runs, dict) and normalized_run_root in marker_runs:
         del marker_runs[normalized_run_root]
     if isinstance(marker_root, dict) and not marker_root.get("runs"):
         del settings["claudeYoloUntilDone"]
-    write_json(settings_path, settings)
+    write_json_if_changed(settings_path, settings)
     return settings
 
 
