@@ -62,8 +62,7 @@ Use hooks to certify claims that are easy to rationalize away.
 
 Minimum hook-backed claims should cover:
 - session restore from durable state
-- ordinary mid-run reply suppression while work is incomplete
-- early-stop blocking while work is incomplete
+- unfinished-work stop blocking
 - submission readiness
 - completion readiness
 

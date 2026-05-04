@@ -4,7 +4,7 @@ Before the workflow starts, all of the following must exist and be current:
 
 - one approved spec, typically under `docs/superpowers/specs/`
 - one approved implementation plan, typically under `docs/superpowers/plans/`
-- `<run-root>/state.json` where the default example run root is `artifacts/yolo/`
+- `<run-root>/state.json` where the default example run root is `.yolo/`
 - `<run-root>/trace.md`
 
 The durable run root must identify:

@@ -19,11 +19,12 @@ class DocsAndTemplatesTest(unittest.TestCase):
             "report.md",
             "--stage",
             "artifacts/yolo",
+            "UserPromptSubmit",
+            "ordinary mid-run progress replies",
+            "ordinary progress chatter",
         ]
-        for relative in ("README.md", "QUICKSTART.md", "SKILL.md"):
+        for relative in ("README.md", "QUICKSTART.md", "SKILL.md", "policy/hook-contract.md", "policy/required-inputs.md"):
             body = (SKILL_ROOT / relative).read_text(encoding="utf-8")
-            self.assertIn("state.json", body)
-            self.assertIn("trace.md", body)
             self.assertIn(".yolo", body)
             for term in legacy_terms:
                 self.assertNotIn(term, body)
@@ -33,11 +34,12 @@ class DocsAndTemplatesTest(unittest.TestCase):
 
     def test_hook_template_contains_runtime_guards(self) -> None:
         payload = json.loads((SKILL_ROOT / "templates" / "claude-settings-local.example.json").read_text(encoding="utf-8"))
-        self.assertEqual(sorted(payload["hooks"].keys()), ["SessionEnd", "SessionStart", "Stop", "UserPromptSubmit"])
+        self.assertEqual(sorted(payload["hooks"].keys()), ["SessionEnd", "SessionStart", "Stop"])
         self.assertEqual(payload["hooks"]["SessionStart"][0]["metadata"]["workflow"], "claude-yolo-until-done")
-        self.assertEqual(payload["hooks"]["UserPromptSubmit"][0]["metadata"]["hook_role"], "UserPromptSubmit")
+        self.assertEqual(payload["hooks"]["Stop"][0]["metadata"]["hook_role"], "Stop")
         self.assertIn("<python>", payload["hooks"]["SessionStart"][0]["hooks"][0]["command"])
         self.assertIn(".yolo", json.dumps(payload))
+        self.assertNotIn("UserPromptSubmit", json.dumps(payload))
         self.assertNotRegex(json.dumps(payload), re.compile(r"[A-Z]:\\"))
 
     def test_legacy_heavy_runtime_files_are_removed(self) -> None:

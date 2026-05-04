@@ -72,18 +72,6 @@ def build_block_payload(reason: str, system_message: str | None = None) -> dict:
     return payload
 
 
-def active_workflow_message(run_root: Path, state: dict) -> str:
-    return " ".join(
-        [
-            f"Workflow still active in {run_root / 'state.json'}.",
-            f"Status={state.get('status')}.",
-            f"Owner={state.get('owner')}.",
-            f"Next action={state.get('next_action')}.",
-            "Reload durable state and continue the workflow instead of sending an ordinary progress reply.",
-        ]
-    )
-
-
 def session_start(project_dir: Path, run_root: Path) -> int:
     state_path = run_root / "state.json"
     if not state_path.exists():
@@ -95,13 +83,13 @@ def session_start(project_dir: Path, run_root: Path) -> int:
 
     additional_context = "\n".join(
         [
-            "A lightweight worker-watcher workflow is active for this project.",
-            f"Run bundle: {run_root}",
+            "An unfinished lightweight worker-watcher workflow is active for this project.",
+            f"Run root: {run_root}",
             f"Status: {state.get('status')}",
             f"Owner: {state.get('owner')}",
             f"Goal: {state.get('goal')}",
             f"Next action: {state.get('next_action')}",
-            "Reload state.json and continue from the durable state on disk.",
+            "Reload state.json and continue the unfinished workflow now.",
         ]
     )
     payload = {
@@ -127,7 +115,7 @@ def stop(project_dir: Path, run_root: Path, hook_input: dict) -> int:
     state = load_json(state_path)
     status = state.get("status")
     if status in ACTIVE_STATUSES:
-        reason = f"Workflow status is {status}; continue the current goal instead of stopping."
+        reason = f"Workflow status is {status}; continue the current goal instead of stopping, and resume from durable state in the next session if this turn is interrupted."
         print(json.dumps(build_block_payload(reason), ensure_ascii=True))
         return 0
 
@@ -142,36 +130,6 @@ def stop(project_dir: Path, run_root: Path, hook_input: dict) -> int:
             )
         return 0
 
-    return 0
-
-
-def user_prompt_submit(project_dir: Path, run_root: Path, hook_input: dict) -> int:
-    state_path = run_root / "state.json"
-    if not state_path.exists():
-        if workflow_marker_exists(project_dir, run_root):
-            print(
-                json.dumps(
-                    build_block_payload(
-                        f"Workflow marker exists but {state_path} is missing; fail closed.",
-                        f"Reload {state_path} before continuing.",
-                    ),
-                    ensure_ascii=True,
-                )
-            )
-        return 0
-
-    state = load_json(state_path)
-    status = state.get("status")
-    if status in ACTIVE_STATUSES:
-        print(
-            json.dumps(
-                build_block_payload(
-                    f"Active workflow requires {state.get('next_action')} before ordinary user-facing progress replies.",
-                    active_workflow_message(run_root, state),
-                ),
-                ensure_ascii=True,
-            )
-        )
     return 0
 
 
@@ -199,7 +157,7 @@ def session_end(project_dir: Path, run_root: Path, settings_file: str) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Claude Code hook bridge for claude-yolo-until-done.")
-    parser.add_argument("--event", required=True, choices=["session-start", "stop", "user-prompt-submit", "session-end"])
+    parser.add_argument("--event", required=True, choices=["session-start", "stop", "session-end"])
     parser.add_argument("--project-dir", required=True, help="Claude project directory")
     parser.add_argument("--run-root", default=".yolo", help="Run bundle root relative to the project dir unless absolute")
     parser.add_argument("--settings-file", default=".claude/settings.local.json", help="Settings file path relative to the project dir")
@@ -213,8 +171,6 @@ def main() -> int:
         return session_start(project_dir, run_root)
     if args.event == "stop":
         return stop(project_dir, run_root, hook_input)
-    if args.event == "user-prompt-submit":
-        return user_prompt_submit(project_dir, run_root, hook_input)
     if args.event == "session-end":
         return session_end(project_dir, run_root, args.settings_file)
     return 2

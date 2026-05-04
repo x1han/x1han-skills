@@ -7,7 +7,7 @@ It is for the phase after planning is already done. The workflow assumes an appr
 - bootstrap a run root with `state.json` and `trace.md`
 - let the worker make a concrete submission with fresh verification evidence
 - require the watcher to review before completion
-- use hooks to block ordinary mid-run progress chatter, to block early stopping, and to clean up local hooks after a valid completion
+- use hooks to push unfinished work back into the next session, block early stopping, and clean up local hooks only after a valid completion
 
 For the shortest operator path, see [QUICKSTART.md](QUICKSTART.md).
 
@@ -40,10 +40,9 @@ The runtime status model is intentionally small:
 
 ## Hook Model
 
-The recommended integration installs four project-local Claude Code hooks in `.claude/settings.local.json`:
+The recommended integration installs three project-local Claude Code hooks in `.claude/settings.local.json`:
 
-- `SessionStart` — reminds Claude to reload `state.json` after startup, resume, or compaction
-- `UserPromptSubmit` — blocks ordinary user-facing progress replies while the workflow is still incomplete and points Claude back to durable state
+- `SessionStart` — reminds Claude to reload `state.json` and continue unfinished workflow state after startup, resume, or compaction
 - `Stop` — blocks stopping while the workflow is still incomplete
 - `SessionEnd` — removes the local yolo hooks after a valid completed run
 
@@ -101,7 +100,9 @@ python <skill-repo>/hooks/run_gate.py --validator completion --run-root <target-
 
 ## What The Guards Enforce
 
-The `UserPromptSubmit` and `Stop` hooks block while the workflow is still in progress, including `active`, `needs_review`, `rework_required`, and `approved`.
+The `Stop` hook blocks while the workflow is still in progress, including `active`, `needs_review`, `rework_required`, and `approved`.
+
+The `SessionStart` hook re-injects the active run root, status, owner, goal, and next action so the next session resumes the unfinished workflow from durable state instead of drifting into a normal reply.
 
 If a workflow marker is still installed but `.yolo/state.json` is missing, the runtime fails closed instead of silently disabling protection.
 

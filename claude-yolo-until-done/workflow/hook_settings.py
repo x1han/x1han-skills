@@ -6,9 +6,6 @@ import sys
 from pathlib import Path
 
 
-USER_PROMPT_EVENT = "UserPromptSubmit"
-
-
 def load_json(path: Path) -> dict:
     if not path.exists():
         return {}
@@ -74,23 +71,6 @@ def build_stop_group(python_exe: Path, bridge_path: Path, run_root: str) -> dict
     }
 
 
-def build_user_prompt_submit_group(python_exe: Path, bridge_path: Path, run_root: str) -> dict:
-    normalized_run_root = normalize_run_root(run_root)
-    return {
-        "metadata": {
-            "workflow": "claude-yolo-until-done",
-            "hook_role": USER_PROMPT_EVENT,
-            "run_root": normalized_run_root,
-        },
-        "hooks": [
-            {
-                "type": "command",
-                "command": f"\"{python_exe}\" \"{bridge_path}\" --event user-prompt-submit --project-dir \"$CLAUDE_PROJECT_DIR\" --run-root \"{normalized_run_root}\"",
-            }
-        ],
-    }
-
-
 def build_session_end_group(python_exe: Path, bridge_path: Path, run_root: str, settings_file: str) -> dict:
     normalized_run_root = normalize_run_root(run_root)
     return {
@@ -148,7 +128,6 @@ def install_hook_set(settings_path: Path, python_exe: Path, bridge_path: Path, r
     normalized_run_root = normalize_run_root(run_root)
     upsert_event_hooks(settings, "SessionStart", build_session_start_group(python_exe, bridge_path, normalized_run_root))
     upsert_event_hooks(settings, "Stop", build_stop_group(python_exe, bridge_path, normalized_run_root))
-    upsert_event_hooks(settings, USER_PROMPT_EVENT, build_user_prompt_submit_group(python_exe, bridge_path, normalized_run_root))
     upsert_event_hooks(settings, "SessionEnd", build_session_end_group(python_exe, bridge_path, normalized_run_root, settings_file))
     workflow_markers(settings)[normalized_run_root] = {
         "workflow": "claude-yolo-until-done",
@@ -165,7 +144,6 @@ def uninstall_hook_set(settings_path: Path, python_exe: Path, bridge_path: Path,
     marker_runs = marker_root.get("runs", {}) if isinstance(marker_root, dict) else {}
     remove_event_hooks(settings, "SessionStart", build_session_start_group(python_exe, bridge_path, normalized_run_root))
     remove_event_hooks(settings, "Stop", build_stop_group(python_exe, bridge_path, normalized_run_root))
-    remove_event_hooks(settings, USER_PROMPT_EVENT, build_user_prompt_submit_group(python_exe, bridge_path, normalized_run_root))
     remove_event_hooks(settings, "SessionEnd", build_session_end_group(python_exe, bridge_path, normalized_run_root, settings_file))
     if isinstance(marker_runs, dict) and normalized_run_root in marker_runs:
         del marker_runs[normalized_run_root]

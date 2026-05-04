@@ -65,10 +65,9 @@ python <skill-repo>/hooks/run_gate.py --validator completion --run-root <target-
 
 ## 6. Let The Hooks Guard The Session
 
-The installed hooks do four things:
+The installed hooks do three things:
 
-- `SessionStart`: restore workflow context after startup, resume, or compaction
-- `UserPromptSubmit`: block ordinary progress chatter and force Claude back to durable workflow state while the run is incomplete
+- `SessionStart`: restore unfinished workflow context after startup, resume, or compaction
 - `Stop`: block early stopping while the workflow is incomplete
 - `SessionEnd`: remove the local yolo hooks after a valid completed run
 
@@ -89,5 +88,5 @@ python <skill-repo>/workflow/uninstall_claude_hooks.py \
 - `state.json` and `trace.md` exist
 - hooks are installed locally
 - Claude was launched with `--dangerously-skip-permissions`
-- incomplete runs keep hooks installed and suppress ordinary mid-run progress replies
+- incomplete runs keep hooks installed, block stop, and resume from durable state in the next session
 - only a valid completed run cleans hooks automatically
