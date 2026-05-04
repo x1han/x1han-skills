@@ -47,6 +47,7 @@ class SessionEndCleanupTest(unittest.TestCase):
                 "reviewed_at": "2026-05-01T00:01:00Z",
                 "owner": "watcher",
                 "next_action": "complete",
+                "runtime_gate": "complete",
                 "plan_path": "docs/plan.md",
                 "spec_path": "docs/spec.md",
                 "updated_at": "2026-05-01T00:01:00Z",

@@ -18,6 +18,7 @@ REQUIRED_STATE_FIELDS = (
     "reviewed_at",
     "owner",
     "next_action",
+    "runtime_gate",
     "plan_path",
     "spec_path",
     "updated_at",

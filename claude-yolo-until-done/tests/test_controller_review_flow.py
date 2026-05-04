@@ -244,6 +244,72 @@ class ControllerReviewFlowTest(unittest.TestCase):
             self.assertIn("acceptance_basis=Completion is now gated on approved review.; Submission and rework transitions match the workflow contract.", trace)
             self.assertIn("watcher complete", trace)
 
+    def test_submit_does_not_leave_unfinished_run_without_runtime_gate_signal(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            project_dir = Path(tmp)
+            spec_path = project_dir / "spec.md"
+            plan_path = project_dir / "plan.md"
+            run_root = project_dir / ".yolo"
+
+            spec_path.write_text("# Spec\n", encoding="utf-8")
+            plan_path.write_text("# Plan\n", encoding="utf-8")
+
+            bootstrap = subprocess.run(
+                [
+                    sys.executable,
+                    str(BOOTSTRAP_PATH),
+                    "--spec",
+                    str(spec_path),
+                    "--plan",
+                    str(plan_path),
+                    "--run-root",
+                    str(run_root),
+                    "--goal",
+                    "Keep unfinished runs visibly blocked from ordinary continuation.",
+                    "--success-criterion",
+                    "worker submissions move the run into watcher review.",
+                ],
+                cwd=project_dir,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(bootstrap.returncode, 0, bootstrap.stderr)
+
+            submit = subprocess.run(
+                [
+                    sys.executable,
+                    str(CONTROLLER_PATH),
+                    "--run-root",
+                    str(run_root),
+                    "--actor",
+                    "worker",
+                    "--action",
+                    "submit",
+                    "--worker-claim",
+                    "Finished a verified batch and am handing off to watcher review.",
+                    "--files-changed",
+                    "src/example.py",
+                    "--verification-command",
+                    "pytest -q test/test_example.py",
+                    "--verification-result",
+                    "passed: 1 passed",
+                ],
+                cwd=project_dir,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(submit.returncode, 0, submit.stderr)
+
+            state = json.loads((run_root / "state.json").read_text(encoding="utf-8"))
+            self.assertEqual(state["status"], "needs_review")
+            self.assertEqual(state["owner"], "watcher")
+            self.assertEqual(state["next_action"], "watcher_review")
+
+            self.assertIn("runtime_gate", state)
+            self.assertEqual(state["runtime_gate"], "watcher_review_required")
+
 
 if __name__ == "__main__":
     unittest.main()
