@@ -64,6 +64,7 @@ class BootstrapLightweightBundleTest(unittest.TestCase):
             self.assertEqual(state["status"], "active")
             self.assertEqual(state["owner"], "worker")
             self.assertEqual(state["next_action"], "worker_update")
+            self.assertEqual(state["runtime_gate"], "continue_required")
             self.assertEqual(state["plan_path"], "plan.md")
             self.assertEqual(state["spec_path"], "spec.md")
             self.assertEqual(state["worker_claim"], "")

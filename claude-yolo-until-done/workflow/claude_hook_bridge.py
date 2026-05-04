@@ -87,8 +87,9 @@ def session_start(project_dir: Path, run_root: Path) -> int:
             f"Run root: {run_root}",
             f"Status: {state.get('status')}",
             f"Owner: {state.get('owner')}",
-            f"Goal: {state.get('goal')}",
             f"Next action: {state.get('next_action')}",
+            f"Runtime gate: {state.get('runtime_gate')}",
+            f"Goal: {state.get('goal')}",
             "Reload state.json and continue the unfinished workflow now.",
         ]
     )
@@ -114,8 +115,12 @@ def stop(project_dir: Path, run_root: Path, hook_input: dict) -> int:
 
     state = load_json(state_path)
     status = state.get("status")
+    runtime_gate = state.get("runtime_gate")
     if status in ACTIVE_STATUSES:
-        reason = f"Workflow status is {status}; continue the current goal instead of stopping, and resume from durable state in the next session if this turn is interrupted."
+        reason = (
+            f"Workflow status is {status} with runtime gate {runtime_gate}; continue the current goal "
+            "instead of stopping, and resume from durable state in the next session if this turn is interrupted."
+        )
         print(json.dumps(build_block_payload(reason), ensure_ascii=True))
         return 0
 

@@ -32,6 +32,11 @@ class DocsAndTemplatesTest(unittest.TestCase):
             self.assertNotIn("powershell", body.lower())
             self.assertNotIn("codex", body.lower())
 
+    def test_state_contract_mentions_runtime_gate(self) -> None:
+        body = (SKILL_ROOT / "policy" / "run-state-contract.md").read_text(encoding="utf-8")
+        self.assertIn("runtime_gate", body)
+        self.assertIn("state.json", body)
+
     def test_hook_template_contains_runtime_guards(self) -> None:
         payload = json.loads((SKILL_ROOT / "templates" / "claude-settings-local.example.json").read_text(encoding="utf-8"))
         self.assertEqual(sorted(payload["hooks"].keys()), ["SessionEnd", "SessionStart", "Stop"])

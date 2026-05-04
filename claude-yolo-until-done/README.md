@@ -38,6 +38,13 @@ The runtime status model is intentionally small:
 - `approved`
 - `complete`
 
+`state.json` also carries a `runtime_gate` field so unfinished handoffs are explicit:
+
+- `continue_required`
+- `watcher_review_required`
+- `watcher_completion_required`
+- `complete`
+
 ## Hook Model
 
 The recommended integration installs three project-local Claude Code hooks in `.claude/settings.local.json`:
@@ -100,9 +107,9 @@ python <skill-repo>/hooks/run_gate.py --validator completion --run-root <target-
 
 ## What The Guards Enforce
 
-The `Stop` hook blocks while the workflow is still in progress, including `active`, `needs_review`, `rework_required`, and `approved`.
+The `Stop` hook blocks while the workflow is still in progress, including `active`, `needs_review`, `rework_required`, and `approved`, and surfaces the current `runtime_gate` in its block reason.
 
-The `SessionStart` hook re-injects the active run root, status, owner, goal, and next action so the next session resumes the unfinished workflow from durable state instead of drifting into a normal reply.
+The `SessionStart` hook re-injects the active run root, status, owner, next action, and `runtime_gate` so the next session resumes the unfinished workflow from durable state instead of drifting into a normal reply.
 
 If a workflow marker is still installed but `.yolo/state.json` is missing, the runtime fails closed instead of silently disabling protection.
 

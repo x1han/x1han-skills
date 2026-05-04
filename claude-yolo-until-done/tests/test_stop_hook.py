@@ -38,6 +38,7 @@ class StopHookTest(unittest.TestCase):
                         "reviewed_at": "",
                         "owner": "worker",
                         "next_action": "worker_update",
+                        "runtime_gate": "continue_required",
                         "plan_path": "docs/plan.md",
                         "spec_path": "docs/spec.md",
                         "updated_at": "2026-05-01T00:00:00Z",
@@ -52,13 +53,20 @@ class StopHookTest(unittest.TestCase):
             context = payload["hookSpecificOutput"]["additionalContext"]
             self.assertIn("reload state.json and continue the unfinished workflow now", context.lower())
             self.assertIn("worker_update", context)
+            self.assertIn("continue_required", context)
 
     def test_stop_blocks_incomplete_workflow_states(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             project_dir = Path(tmp)
             run_root = project_dir / ".yolo"
             run_root.mkdir(parents=True)
-            for status in ("active", "needs_review", "rework_required", "approved"):
+            status_cases = {
+                "active": "continue_required",
+                "needs_review": "watcher_review_required",
+                "rework_required": "continue_required",
+                "approved": "watcher_completion_required",
+            }
+            for status, runtime_gate in status_cases.items():
                 (run_root / "state.json").write_text(
                     json.dumps(
                         {
@@ -74,6 +82,7 @@ class StopHookTest(unittest.TestCase):
                             "reviewed_at": "",
                             "owner": "worker",
                             "next_action": "worker_update",
+                            "runtime_gate": runtime_gate,
                             "plan_path": "docs/plan.md",
                             "spec_path": "docs/spec.md",
                             "updated_at": "2026-05-01T00:00:00Z",
@@ -88,6 +97,7 @@ class StopHookTest(unittest.TestCase):
                 self.assertEqual(payload["decision"], "block")
                 self.assertIn(status, payload["reason"])
                 self.assertIn("continue the current goal", payload["reason"])
+                self.assertIn(runtime_gate, payload["reason"])
 
     def test_stop_blocks_invalid_complete_state(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -109,6 +119,7 @@ class StopHookTest(unittest.TestCase):
                         "reviewed_at": "2026-05-01T00:01:00Z",
                         "owner": "watcher",
                         "next_action": "complete",
+                        "runtime_gate": "complete",
                         "plan_path": "docs/plan.md",
                         "spec_path": "docs/spec.md",
                         "updated_at": "2026-05-01T00:01:00Z",
