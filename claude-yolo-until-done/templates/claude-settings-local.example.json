@@ -5,7 +5,8 @@
         "metadata": {
           "workflow": "claude-yolo-until-done",
           "hook_role": "SessionStart",
-          "run_root": ".yolo"
+          "run_root": ".yolo",
+          "hook_namespace": "claude-yolo"
         },
         "matcher": "startup|resume|compact",
         "hooks": [
@@ -21,7 +22,8 @@
         "metadata": {
           "workflow": "claude-yolo-until-done",
           "hook_role": "Stop",
-          "run_root": ".yolo"
+          "run_root": ".yolo",
+          "hook_namespace": "claude-yolo"
         },
         "hooks": [
           {
@@ -31,17 +33,18 @@
         ]
       }
     ],
-    "SessionEnd": [
+    "UserPromptSubmit": [
       {
         "metadata": {
           "workflow": "claude-yolo-until-done",
-          "hook_role": "SessionEnd",
-          "run_root": ".yolo"
+          "hook_role": "UserPromptSubmit",
+          "run_root": ".yolo",
+          "hook_namespace": "claude-yolo"
         },
         "hooks": [
           {
             "type": "command",
-            "command": "\"<python>\" \"<skill-root>/workflow/claude_hook_bridge.py\" --event session-end --project-dir \"$CLAUDE_PROJECT_DIR\" --run-root \".yolo\" --settings-file \".claude/settings.local.json\""
+            "command": "\"<python>\" \"<skill-root>/workflow/claude_hook_bridge.py\" --event user-prompt-submit --project-dir \"$CLAUDE_PROJECT_DIR\" --run-root \".yolo\""
           }
         ]
       }

@@ -5,17 +5,7 @@ import argparse
 import json
 from pathlib import Path
 
-from state import (
-    ACTIVE_RUNTIME_GATE,
-    APPROVED_RUNTIME_GATE,
-    COMPLETE_RUNTIME_GATE,
-    WATCHER_RUNTIME_GATE,
-    append_trace_event,
-    format_trace_value,
-    load_state,
-    utc_now,
-    write_state,
-)
+from state import append_trace_event, format_trace_value, load_state, utc_now, write_state
 
 
 ALLOWED_SUBMIT_STATUSES = {"active", "rework_required"}
@@ -62,7 +52,6 @@ def update_for_submit(state: dict, args: argparse.Namespace) -> None:
     state["status"] = "needs_review"
     state["owner"] = "watcher"
     state["next_action"] = "watcher_review"
-    state["runtime_gate"] = WATCHER_RUNTIME_GATE
     state["worker_claim"] = args.worker_claim
     state["files_changed"] = list(args.files_changed or [])
     state["verification_command"] = args.verification_command
@@ -95,7 +84,6 @@ def update_for_review(state: dict, args: argparse.Namespace) -> None:
         state["status"] = APPROVED_STATUS
         state["owner"] = "watcher"
         state["next_action"] = "watcher_complete"
-        state["runtime_gate"] = APPROVED_RUNTIME_GATE
         review["problems"] = []
     else:
         require(review["problems"], "Rework review requires at least one problem.")
@@ -103,7 +91,6 @@ def update_for_review(state: dict, args: argparse.Namespace) -> None:
         state["status"] = "rework_required"
         state["owner"] = "worker"
         state["next_action"] = "worker_rework"
-        state["runtime_gate"] = ACTIVE_RUNTIME_GATE
         review["acceptance_basis"] = []
 
     timestamp = utc_now()
@@ -122,7 +109,7 @@ def update_for_complete(state: dict, args: argparse.Namespace) -> None:
     state["status"] = COMPLETE_STATUS
     state["owner"] = "watcher"
     state["next_action"] = "complete"
-    state["runtime_gate"] = COMPLETE_RUNTIME_GATE
+    state["cleanup_required"] = True
     state["updated_at"] = timestamp
 
 

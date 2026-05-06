@@ -18,33 +18,65 @@ class DocsAndTemplatesTest(unittest.TestCase):
             "resume.md",
             "report.md",
             "--stage",
-            "artifacts/yolo",
-            "UserPromptSubmit",
-            "ordinary mid-run progress replies",
-            "ordinary progress chatter",
         ]
-        for relative in ("README.md", "QUICKSTART.md", "SKILL.md", "policy/hook-contract.md", "policy/required-inputs.md"):
+        for relative in ("README.md", "QUICKSTART.md", "SKILL.md"):
             body = (SKILL_ROOT / relative).read_text(encoding="utf-8")
-            self.assertIn(".yolo", body)
+            self.assertIn("state.json", body)
+            self.assertIn("trace.md", body)
             for term in legacy_terms:
                 self.assertNotIn(term, body)
             self.assertNotRegex(body, r"[A-Z]:\\")
             self.assertNotIn("powershell", body.lower())
             self.assertNotIn("codex", body.lower())
 
-    def test_state_contract_mentions_runtime_gate(self) -> None:
-        body = (SKILL_ROOT / "policy" / "run-state-contract.md").read_text(encoding="utf-8")
-        self.assertIn("runtime_gate", body)
-        self.assertIn("state.json", body)
+    def test_docs_describe_preflight_and_prompt_gate(self) -> None:
+        readme = (SKILL_ROOT / "README.md").read_text(encoding="utf-8")
+        quickstart = (SKILL_ROOT / "QUICKSTART.md").read_text(encoding="utf-8")
+        contract = (SKILL_ROOT / "policy" / "hook-contract.md").read_text(encoding="utf-8")
+        skill = (SKILL_ROOT / "SKILL.md").read_text(encoding="utf-8")
+        runtime = (SKILL_ROOT / "policy" / "required-runtime.md").read_text(encoding="utf-8")
+        self.assertIn("preflight", skill)
+        self.assertIn("preflight", quickstart)
+        self.assertNotIn("0号", skill)
+        self.assertNotIn("0号", quickstart)
+        self.assertIn("UserPromptSubmit", readme)
+        self.assertIn("complete", readme)
+        self.assertNotIn("SessionEnd", quickstart)
+        self.assertIn("SessionEnd is disabled", contract)
+        self.assertIn("claude -p", readme)
+        self.assertIn("claude -p", quickstart)
+        self.assertIn("claude -p", skill)
+        self.assertIn("claude -p", runtime)
 
-    def test_hook_template_contains_runtime_guards(self) -> None:
+    def test_docs_describe_simple_superpowers_then_yolo_usage(self) -> None:
+        readme = (SKILL_ROOT / "README.md").read_text(encoding="utf-8")
+        quickstart = (SKILL_ROOT / "QUICKSTART.md").read_text(encoding="utf-8")
+        skill = (SKILL_ROOT / "SKILL.md").read_text(encoding="utf-8")
+        required_inputs = (SKILL_ROOT / "policy" / "required-inputs.md").read_text(encoding="utf-8")
+        self.assertIn("superpowers", readme)
+        self.assertIn("tell Claude Code to use `claude-yolo-until-done` to execute the approved plan", readme)
+        self.assertIn("output folder", readme)
+        self.assertIn("defaults to the current working directory", readme)
+        self.assertIn("`.yolo/` lives inside that output folder and is the default run-root model", readme)
+        self.assertIn("If the approved plan and spec exist but the run root does not yet exist", skill)
+        self.assertIn("bootstrap.py", skill)
+        self.assertIn("Only a continue-run path should fail closed for missing durable state", skill)
+        self.assertIn("same-run claude-yolo hook groups", skill)
+        self.assertIn("classify the run as new-run or continue-run", quickstart)
+        self.assertIn("install the current local claude-yolo hook set", quickstart)
+        self.assertIn("## New run", required_inputs)
+        self.assertIn("## Continue run", required_inputs)
+        self.assertNotIn("Before the workflow starts, all of the following must exist and be current", required_inputs)
+        self.assertNotIn("executing-plans", skill)
+        self.assertNotIn("subagent-driven-development", skill)
+        self.assertNotIn("executing-plans", quickstart)
+        self.assertNotIn("subagent-driven-development", quickstart)
+
+    def test_hook_template_contains_only_lifecycle_groups(self) -> None:
         payload = json.loads((SKILL_ROOT / "templates" / "claude-settings-local.example.json").read_text(encoding="utf-8"))
-        self.assertEqual(sorted(payload["hooks"].keys()), ["SessionEnd", "SessionStart", "Stop"])
+        self.assertEqual(sorted(payload["hooks"].keys()), ["SessionStart", "Stop", "UserPromptSubmit"])
         self.assertEqual(payload["hooks"]["SessionStart"][0]["metadata"]["workflow"], "claude-yolo-until-done")
-        self.assertEqual(payload["hooks"]["Stop"][0]["metadata"]["hook_role"], "Stop")
         self.assertIn("<python>", payload["hooks"]["SessionStart"][0]["hooks"][0]["command"])
-        self.assertIn(".yolo", json.dumps(payload))
-        self.assertNotIn("UserPromptSubmit", json.dumps(payload))
         self.assertNotRegex(json.dumps(payload), re.compile(r"[A-Z]:\\"))
 
     def test_legacy_heavy_runtime_files_are_removed(self) -> None:

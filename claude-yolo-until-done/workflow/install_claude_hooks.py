@@ -21,7 +21,7 @@ def main() -> int:
     bridge_path = Path(__file__).resolve().parent / "claude_hook_bridge.py"
     python_exe = Path(sys.executable).resolve()
 
-    install_hook_set(settings_path, python_exe, bridge_path, args.run_root, args.settings_file)
+    install_hook_set(settings_path, python_exe, bridge_path, args.run_root)
     print(json.dumps({"settings_path": str(settings_path), "project_dir": str(project_dir)}, ensure_ascii=True))
     return 0
 

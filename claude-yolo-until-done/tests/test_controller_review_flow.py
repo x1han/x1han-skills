@@ -10,6 +10,9 @@ from pathlib import Path
 SKILL_ROOT = Path(__file__).resolve().parents[1]
 BOOTSTRAP_PATH = SKILL_ROOT / "workflow" / "bootstrap.py"
 CONTROLLER_PATH = SKILL_ROOT / "workflow" / "controller.py"
+CLEANUP_PATH = SKILL_ROOT / "workflow" / "cleanup_claude_yolo.py"
+INSTALL_HOOKS_PATH = SKILL_ROOT / "workflow" / "install_claude_hooks.py"
+RUN_GATE_PATH = SKILL_ROOT / "hooks" / "run_gate.py"
 
 
 class ControllerReviewFlowTest(unittest.TestCase):
@@ -18,7 +21,7 @@ class ControllerReviewFlowTest(unittest.TestCase):
             project_dir = Path(tmp)
             spec_path = project_dir / "spec.md"
             plan_path = project_dir / "plan.md"
-            run_root = project_dir / "artifacts" / "run-001"
+            run_root = project_dir / ".yolo"
 
             spec_path.write_text("# Spec\n", encoding="utf-8")
             plan_path.write_text("# Plan\n", encoding="utf-8")
@@ -232,6 +235,23 @@ class ControllerReviewFlowTest(unittest.TestCase):
             self.assertEqual(state["status"], "complete")
             self.assertEqual(state["next_action"], "complete")
             self.assertEqual(state["owner"], "watcher")
+            self.assertTrue(state["cleanup_required"])
+
+            completion = subprocess.run(
+                [
+                    sys.executable,
+                    str(RUN_GATE_PATH),
+                    "--validator",
+                    "completion",
+                    "--run-root",
+                    str(run_root),
+                ],
+                cwd=project_dir,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(completion.returncode, 0, completion.stderr)
 
             trace = (run_root / "trace.md").read_text(encoding="utf-8")
             self.assertIn("worker submit", trace)
@@ -244,71 +264,29 @@ class ControllerReviewFlowTest(unittest.TestCase):
             self.assertIn("acceptance_basis=Completion is now gated on approved review.; Submission and rework transitions match the workflow contract.", trace)
             self.assertIn("watcher complete", trace)
 
-    def test_submit_does_not_leave_unfinished_run_without_runtime_gate_signal(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            project_dir = Path(tmp)
-            spec_path = project_dir / "spec.md"
-            plan_path = project_dir / "plan.md"
-            run_root = project_dir / ".yolo"
-
-            spec_path.write_text("# Spec\n", encoding="utf-8")
-            plan_path.write_text("# Plan\n", encoding="utf-8")
-
-            bootstrap = subprocess.run(
+            cleanup = subprocess.run(
                 [
                     sys.executable,
-                    str(BOOTSTRAP_PATH),
-                    "--spec",
-                    str(spec_path),
-                    "--plan",
-                    str(plan_path),
+                    str(CLEANUP_PATH),
+                    "--project-dir",
+                    str(project_dir),
                     "--run-root",
-                    str(run_root),
-                    "--goal",
-                    "Keep unfinished runs visibly blocked from ordinary continuation.",
-                    "--success-criterion",
-                    "worker submissions move the run into watcher review.",
+                    ".yolo",
+                    "--mode",
+                    "complete",
                 ],
                 cwd=project_dir,
                 capture_output=True,
                 text=True,
                 check=False,
             )
-            self.assertEqual(bootstrap.returncode, 0, bootstrap.stderr)
+            self.assertEqual(cleanup.returncode, 0, cleanup.stderr)
 
-            submit = subprocess.run(
-                [
-                    sys.executable,
-                    str(CONTROLLER_PATH),
-                    "--run-root",
-                    str(run_root),
-                    "--actor",
-                    "worker",
-                    "--action",
-                    "submit",
-                    "--worker-claim",
-                    "Finished a verified batch and am handing off to watcher review.",
-                    "--files-changed",
-                    "src/example.py",
-                    "--verification-command",
-                    "pytest -q test/test_example.py",
-                    "--verification-result",
-                    "passed: 1 passed",
-                ],
-                cwd=project_dir,
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            self.assertEqual(submit.returncode, 0, submit.stderr)
-
-            state = json.loads((run_root / "state.json").read_text(encoding="utf-8"))
-            self.assertEqual(state["status"], "needs_review")
-            self.assertEqual(state["owner"], "watcher")
-            self.assertEqual(state["next_action"], "watcher_review")
-
-            self.assertIn("runtime_gate", state)
-            self.assertEqual(state["runtime_gate"], "watcher_review_required")
+            settings = json.loads((project_dir / ".claude" / "settings.local.json").read_text(encoding="utf-8"))
+            self.assertNotIn("claudeYoloUntilDone", settings)
+            self.assertNotIn("SessionStart", settings.get("hooks", {}))
+            self.assertNotIn("Stop", settings.get("hooks", {}))
+            self.assertNotIn("UserPromptSubmit", settings.get("hooks", {}))
 
 
 if __name__ == "__main__":

@@ -20,24 +20,14 @@ It must always contain at least:
 - `reviewed_at`
 - `owner`
 - `next_action`
-- `runtime_gate`
+- `cleanup_required`
 - `plan_path`
 - `spec_path`
 - `updated_at`
 
-## Runtime Gate Meanings
-
-`runtime_gate` makes unfinished handoff intent explicit instead of relying on status names alone:
-
-- `continue_required` — worker execution is still unfinished and must continue
-- `watcher_review_required` — a worker submission is waiting for watcher review
-- `watcher_completion_required` — watcher approval exists, but final completion still must be recorded
-- `complete` — the run reached a validator-backed completion boundary
-
 ## Rules
 
 - update `state.json` after every material execution step
-- update `runtime_gate` whenever status ownership or handoff meaning changes
 - use repository-relative examples and paths when documenting or templating workflow state
 - never rely on memory when `state.json` disagrees with memory
 - if `state.json` is missing a required field, fail closed and stop
