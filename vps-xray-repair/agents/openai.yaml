@@ -1,0 +1,3 @@
+interface:
+  display_name: "VPS Xray Repair"
+  short_description: "Sync Windows DNS IPs to a VPS Xray stack and rank the default scoped nodes"
