@@ -12,6 +12,9 @@ TARGETS = [
     "https://www.google.com",
     "https://chatgpt.com",
 ]
+PROBE_CONNECT_TIMEOUT = 5
+PROBE_MAX_TIME = 12
+PROBE_DOCKER_TIMEOUT = 20
 
 DEFAULT_SCOPE_PREFIXES = [
     "US-",
@@ -69,8 +72,9 @@ def upload_and_apply_overrides(key: str, user: str, host: str, override_file: Pa
 def remote_probe_cmd(alias: str, target: str) -> str:
     return (
         f"sudo -n cpa switch-node '{alias}' >/dev/null && "
-        f"sudo -n docker run --rm --network cpa-net curlimages/curl:8.7.1 "
-        f"-sS -o /dev/null -w '%{{http_code}} %{{time_total}}\\n' "
+        f"timeout {PROBE_DOCKER_TIMEOUT} sudo -n docker run --rm --network cpa-net curlimages/curl:8.7.1 "
+        f"-sS --connect-timeout {PROBE_CONNECT_TIMEOUT} --max-time {PROBE_MAX_TIME} "
+        f"-o /dev/null -w '%{{http_code}} %{{time_total}}\\n' "
         f"-x http://xray:7890 {target}"
     )
 
@@ -136,7 +140,7 @@ def main() -> int:
     summary_path = Path(args.summary)
     provider_path = Path(args.provider)
     override_path = Path(args.output_overrides)
-    ranking_path = Path(args.output-ranking)
+    ranking_path = Path(args.output_ranking)
 
     overrides = build_alias_overrides(summary_path)
     write_local_override_file(override_path, overrides)
