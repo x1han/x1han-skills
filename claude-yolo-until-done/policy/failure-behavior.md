@@ -18,4 +18,7 @@ If context is compressed or partially restored:
 - reload the required policy files
 - reload `<run-root>/state.json`
 - reload the current plan path from `state.json`
+- treat `trace.md` as supporting evidence only
+- ignore chat summaries, compact handoffs, hook prose, and TaskList as workflow authority
 - resume from disk state instead of memory
+- continue until `state.json` reaches `ready_for_cleanup` or `human_handoff`

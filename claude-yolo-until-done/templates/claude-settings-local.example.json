@@ -48,6 +48,40 @@
           }
         ]
       }
+    ],
+    "PreToolUse": [
+      {
+        "metadata": {
+          "workflow": "claude-yolo-until-done",
+          "hook_role": "PreToolUse",
+          "run_root": ".yolo",
+          "hook_namespace": "claude-yolo"
+        },
+        "matcher": "Bash|Edit|Write|MultiEdit|NotebookEdit|Read|Grep|Glob",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"<python>\" \"<skill-root>/workflow/claude_hook_bridge.py\" --event pre-tool-use --project-dir \"$CLAUDE_PROJECT_DIR\" --run-root \".yolo\""
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "metadata": {
+          "workflow": "claude-yolo-until-done",
+          "hook_role": "PostToolUse",
+          "run_root": ".yolo",
+          "hook_namespace": "claude-yolo"
+        },
+        "matcher": "Bash|Edit|Write|MultiEdit|NotebookEdit|Read|Grep|Glob",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"<python>\" \"<skill-root>/workflow/claude_hook_bridge.py\" --event post-tool-use --project-dir \"$CLAUDE_PROJECT_DIR\" --run-root \".yolo\""
+          }
+        ]
+      }
     ]
   }
 }
