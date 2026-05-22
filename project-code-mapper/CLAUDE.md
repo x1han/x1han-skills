@@ -120,7 +120,18 @@ Choose the CodeGraph execution path in this order:
 - Check for an existing `codegraph` CLI.
 - If `codegraph` is missing, ask the user whether to install it.
 - If the user declines installation, skip CodeGraph and record the skip in `<maps>/README.md`.
-- If present, initialize or index the target repo and write reports under `<maps>/codegraph/`.
+- If present, check the installed CLI help before running commands.
+- Ensure `.claude/` is excluded before indexing; never accept CodeGraph results that include `.claude/` paths.
+- Initialize or index the target repo and write reports under `<maps>/codegraph/`.
+
+For CodeGraph 0.8.0, use these command forms:
+- `codegraph index <repo-path>`
+- `codegraph status <repo-path> --json`
+- `codegraph query "<search>" --path <repo-path> --json`
+- `codegraph files --path <repo-path> --json`
+- `codegraph context "<task>" --path <repo-path>`
+
+Do not use `--project`; it is not a valid flag for CodeGraph 0.8.0.
 
 ### GitNexus repair checklist
 Check all of the following before repairing anything:

@@ -10,6 +10,8 @@ Use this skill when the goal is to generate a reusable code map for onboarding, 
 
 - GitNexus is the committed-code graph. Update it after commits and use it for relationship/process/symbol map extraction.
 - CodeGraph is the active-development graph. Update it during implementation when current working tree context matters.
+- CodeGraph must not scan `.claude/` directories. If results include `.claude/` paths, repair the exclusion and force re-index before using them.
+- Check installed CodeGraph help before running commands. For CodeGraph 0.8.0, use `status <path>` and `query`/`files`/`context --path <path>`; do not use `--project`.
 
 ## Output shape
 
