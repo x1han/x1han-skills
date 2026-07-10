@@ -3,283 +3,301 @@ name: rep2me
 description: Generate a tri-audience work report covering recent agent activity (current session history plus git/PR changes since the last report). Use when the user asks for a status report, weekly recap, "what did I do", "汇报最近的工作", "汇报本周", "给老板/PM/开发主管各写一份", progress report, multi-audience update, or wants the same work summarized for multiple audiences at once (engineering lead / project manager / executive). Produces three parallel reports in a single response, never picks just one.
 ---
 
-# rep2me — 三受众工作汇报
+# rep2me — Tri-Audience Work Report
 
-把 agent 最近做的工作（会话上下文 + git 提交/PR 变更）一次性翻译成 3 份不同视角的报告：
+Translate the agent's recent work (session context + git commits/PR changes) into three reports from different perspectives, in a single response:
 
-- **开发主管版（Engineering Lead）**：偏代码层 — 文件/模块、技术决策、PR 链接、blockers
-- **PM 版（Project Manager）**：偏应用层 — 功能/特性、用户影响、依赖、timeline
-- **老板版（Executive）**：偏宏观 — 链路各环节完成度、关键风险、里程碑、ask
+- **Engineering Lead version**: code-level — files/modules, technical decisions, PR links, blockers
+- **Project Manager version**: application-level — features, user impact, dependencies, timeline
+- **Executive version**: high-level — pipeline completion, key risks, milestones, asks
 
-永远同时输出 3 份。如果用户只点了其中 1 个受众，仍要输出完整 3 份并把对应视角在版式上突出。
+Always output all three. If the user names only one audience, still output all three and visually mark the requested one.
 
 ## When to Use This Skill
 
-触发场景：
-- 用户说"汇报 / 报告 / 总结 / report / status / update / recap"
-- 用户问"我最近做了什么 / 这周干了啥 / 上周进度"
-- 用户说"给开发主管 / PM / 老板 / 投资人 写份报告"
-- 用户提到"三受众 / 多视角 / 同时给几个人看 / 一份多用"
+Trigger on:
+- User says "report / status / update / recap / summary"
+- User asks "what did I do / what's been done this week / progress last week"
+- User says "write a report for engineering lead / PM / boss / investor"
+- User mentions "tri-audience / multi-view / one report for several people / multi-purpose"
 
-不要触发：纯文档写作（不带"最近的工作"语义）、纯代码 review、单点 bug 复盘。
+Do NOT trigger for: pure documentation writing (no "recent work" semantics), pure code review, single-bug postmortems.
 
 ## Workflow
 
-### Step 1：解析时间窗口
+### Step 1: Resolve the Time Window
 
-#### 1a. 读取 `$ARGUMENTS`
+#### 1a. Parse `$ARGUMENTS`
 
-Claude Code 中调用 `/rep2me 本周` 时，`本周` 会作为 `$ARGUMENTS` 传入 body；ZCode 中由用户在 prompt 里直接写明。把 `$ARGUMENTS` 解析成下面 5 类之一：
+In Claude Code, `/rep2me this week` passes `this week` as `$ARGUMENTS`. In ZCode, the user writes it directly in the prompt. Map `$ARGUMENTS` to one of these five shapes:
 
-| `$ARGUMENTS` 形态 | 窗口起点 | 备注 |
+| `$ARGUMENTS` form | Window start | Notes |
 |---|---|---|
-| 空字符串 / "默认" | `state.json.last_reported_at` | 首次运行无状态时跳到 1c |
-| "本周" / "this week" | 本周一 00:00 (本地时区) | |
-| "今天" / "today" | 今天 00:00 | |
-| "最近 N 个 commit" / "last N commits" | `git log -N` 取最早 commit 时间 | |
-| "YYYY-MM-DD 以来" / "since YYYY-MM-DD" | 该日 00:00 | |
-| 自由文本（含日期/commit SHA/自然语言） | 由模型自行判断 + 让用户确认 | |
+| empty / "default" | `state.json.last_reported_at` | first-run with no state jumps to 1c |
+| "this week" / "本周" | Monday 00:00 of current week (local TZ) | |
+| "today" / "今天" | Today 00:00 | |
+| "last N commits" / "最近 N 个 commit" | time of earliest `git log -N` commit | |
+| "since YYYY-MM-DD" / "YYYY-MM-DD 以来" | that date 00:00 | |
+| free text (date / SHA / natural language) | model interprets + asks user to confirm | |
 
-解析失败 / 模糊 → 列出已识别的 5 类让用户选一个，不要瞎猜。
+Unparseable / ambiguous → list the five categories above and ask the user to pick. Do NOT guess.
 
-#### 1b. 读取状态文件
+#### 1b. Read State File
 
-读状态文件（路径解析规则见 [State File Location](#state-file-location)），取：
-- `last_reported_at`（上次汇报的 ISO 时间戳）
-- `last_commit_sha`（上次汇报覆盖到的 commit SHA）
+Read the state file at `<cwd>/.claude/.rep2me/state.json` (see [State File Location](#state-file-location)). Extract:
+- `language` — output language for all three reports (e.g. `en`, `zh`)
+- `last_reported_at` — ISO timestamp of the previous report
+- `last_commit_sha` — commit SHA covered by the previous report
+- `report_count` — total reports issued for this project
 
-如果文件不存在 / 字段缺失 / 损坏 → 视为首次运行，进入 1c。
+If the file is missing / fields missing / malformed → first run; jump to 1c.
 
-#### 1c. 首次运行（无状态文件时）
+#### 1c. First Run (No State File)
 
-提示用户从下列选项中选起点（**不要默认猜**）：
-- 本周一 00:00
-- 本月 1 号 00:00
-- 指定 commit SHA（执行 `git log --oneline -1 <sha>` 验证存在）
-- 指定日期（YYYY-MM-DD）
+Two questions, in order. **Do NOT skip either. Do NOT guess.**
 
-选定后立即把状态写进状态文件（路径解析规则见 [State File Location](#state-file-location)），避免下次再问。
+**Q1 — Output language.** Ask the user which language to use for all three reports for this project. Persisted in state.json; subsequent runs reuse it. Offer these options at minimum:
 
-### Step 2：抓取数据
+| Code | Language |
+|---|---|
+| `en` | English |
+| `zh` | Chinese (中文) |
 
-**A. Git 物理证据**（在 git 仓库内时执行）：
-- `git log --since="<last_reported_at>" --pretty=format:"%h|%ai|%s|%an"` — commit 列表
-- `git log --merges --since="<last_reported_at>" --pretty=format:"%h|%s"` — 已合 PR
-- `git diff --stat <last_commit_sha>..HEAD` — 改动文件分布
-- `git diff --name-only <last_commit_sha>..HEAD` — 改动文件清单
-- 若当前目录不在 git 仓库中 → 跳过整个 A 部分并在 Step 5 的总结表里标注 "no-git"
+If the user wants another language (e.g. `ja`, `ko`, `fr`), accept a free-form answer and use the BCP-47 code in state.json.
 
-**B. 会话上下文**（永远可用）：
-从当前会话历史里提炼：
-- 用户提出的需求（user prompt 里的具体请求）
-- 关键决策点（assistant 在多方案中做的选择、拒绝的方案）
-- 遇到的 blocker（失败的命令、用户否决、缺失依赖、未解决的报错）
-- 具体产出物（创建/修改的文件、跑过的命令、修过的 bug、生成的 skill）
-- 引用过的外部资源（URL、文档、commit）
+**Q2 — Window start.** Ask the user to pick a start point:
 
-### Step 3：提炼事实表
+- Monday 00:00 of current week
+- 1st of current month at 00:00
+- A specific commit SHA (verify with `git log --oneline -1 <sha>`)
+- A specific date (YYYY-MM-DD)
 
-把 Step 2 的原始数据归一化成统一事实条目，每条带一个字段集：
+Write both answers to state.json immediately via the bash command in [State File Location](#state-file-location) so the next run doesn't re-ask.
 
-| 字段 | 含义 | 谁用 |
+### Step 2: Gather Data
+
+**A. Git evidence (run inside a git repo):**
+- `git log --since="<last_reported_at>" --pretty=format:"%h|%ai|%s|%an"` — commit list
+- `git log --merges --since="<last_reported_at>" --pretty=format:"%h|%s"` — merged PRs
+- `git diff --stat <last_commit_sha>..HEAD` — file-level change distribution
+- `git diff --name-only <last_commit_sha>..HEAD` — changed-file list
+- If cwd is not a git repo → skip section A entirely; tag "no-git" in the Step 5 summary table
+
+**B. Session context (always available):**
+Extract from the current session history:
+- User requests (specific asks in user prompts)
+- Key decision points (multi-option choices the assistant made, options it rejected)
+- Blockers (failed commands, user vetoes, missing deps, unresolved errors)
+- Concrete artifacts (files created/modified, commands run, bugs fixed, skills generated)
+- External resources referenced (URLs, docs, commits)
+
+### Step 3: Distill Fact Table
+
+Normalize the Step 2 raw data into uniform fact entries, each carrying:
+
+| Field | Meaning | Used by |
 |---|---|---|
-| `goal` | 这一段工作的目标 | 三方都看 |
-| `shipped` | 已完成产出（含 commit SHA / 文件路径） | 主管 + PM |
-| `in_progress` | 正在进行未完成 | 主管 + PM |
-| `decisions` | 做了哪些技术决策 + 备选 + 理由 | 主管 + 老板 |
-| `files` | 改动文件清单 | 主管 |
-| `impact` | 对应用层/用户的影响 | PM + 老板 |
-| `blockers` | 卡点 + 谁来解 | 三方都看 |
-| `dependencies` | 需要别的团队/人做的 | PM + 老板 |
-| `coming_next` | 下一阶段计划 | 三方都看 |
-| `risks` | 风险 + 缓解 | 老板 + 主管 |
-| `asks` | 需要上层拍板的事 | 老板 |
+| `goal` | the goal of this work slice | all three |
+| `shipped` | completed artifacts (commit SHA / file path) | lead + PM |
+| `in_progress` | ongoing, not done | lead + PM |
+| `decisions` | technical decisions + alternatives + reasoning | lead + executive |
+| `files` | changed-file list | lead |
+| `impact` | application / user impact | PM + executive |
+| `blockers` | what's stuck + who unblocks | all three |
+| `dependencies` | what other teams/people must do | PM + executive |
+| `coming_next` | next-phase plan | all three |
+| `risks` | risks + mitigations | executive + lead |
+| `asks` | decisions the user must escalate to leadership | executive |
 
-不要的事实：过程性聊天、失败重试的细节、与本段时间窗口无关的旧事。
+Drop: process chatter, retry details, anything outside the current window.
 
-### Step 4：按 3 套模板填充
+### Step 4: Fill Three Templates
 
-用 Step 3 的事实表同时填 3 份。每份的取舍：
+Use the Step 3 fact table to fill all three reports simultaneously. Per-report trim:
 
-- **开发主管**：保留 `shipped` / `decisions` / `files` / `blockers` / `in_progress`，技术细节可贴代码片段
-- **PM**：保留 `shipped`（转译为用户视角）/ `impact` / `dependencies` / `coming_next` + 时间窗，砍技术黑话
-- **老板**：保留 `goal` / `blockers` / `asks` / `risks` / 链路完成度，砍一切 commit/file/技术名词
+- **Engineering Lead**: keep `shipped` / `decisions` / `files` / `blockers` / `in_progress`; code snippets allowed
+- **Project Manager**: keep `shipped` (translated to user view) / `impact` / `dependencies` / `coming_next` + window; drop tech jargon
+- **Executive**: keep `goal` / `blockers` / `asks` / `risks` / pipeline completion; drop all commit/file/tech terms
 
-### Step 5：输出
+### Step 5: Output
 
-输出顺序固定：
+Fixed output order:
 
-1. **顶部 1 行**：本次窗口（"本期：2026-07-07 → 2026-07-10"）
-2. **横向 summary table**：3 行 × 5 列，把 3 份的核心信息压到一张表里便于对比
-3. **3 段分别展开**：
-   - 老板版 ≤ 250 字
-   - PM 版 ≤ 400 字
-   - 主管版 ≤ 600 字（可贴代码片段）
-4. **底部 1 行**：下次提醒"下次调用 rep2me 时将自动覆盖：2026-07-10 → 现在"
+1. **Top line (1)**: this window (e.g. "Window: 2026-07-07 → 2026-07-10")
+2. **Summary table**: 3 rows × 5 columns, compressing each report's core into one row for comparison
+3. **Three full sections** (in this language — see `state.json.language`):
+   - Executive ≤ 250 words
+   - Project Manager ≤ 400 words
+   - Engineering Lead ≤ 600 words (code snippets allowed)
+4. **Bottom line (1)**: "Next /rep2me will auto-cover: <last_reported_at> → now"
 
-如果用户提示里点了某个具体受众 → 在那段标题前加 `>>>` 视觉标记突出，但仍输出完整 3 份。
+If the user's prompt named a specific audience → prefix that section's heading with `>>>` to highlight it, but still output all three.
 
-### Step 6：更新状态
+### Step 6: Update State
 
-汇报完成后，把这次窗口的截止写回状态文件（路径解析规则见 [State File Location](#state-file-location)）：
+After the report, write the window's cutoff back to state.json (see [State File Location](#state-file-location)):
 
 ```json
 {
+  "language": "<BCP-47 code from Q1>",
   "last_reported_at": "2026-07-10T20:52:00+08:00",
   "last_commit_sha": "abc1234",
-  "report_count": 3
+  "report_count": 4,
+  "notes": "one-line summary"
 }
 ```
 
-如果窗口里 git 部分被跳过 → `last_commit_sha` 写 `null`。
-如果用户显式说"这次别更新状态" → 不写。
+- If the git portion was skipped → `last_commit_sha: null`
+- If the user explicitly says "don't update state this time" → skip the write
+- All three reports in this run and every future run for this project use `state.json.language`. Do NOT switch language mid-project unless the user asks.
 
-## Writing Rules (硬约束)
+## Writing Rules (Hard Constraints)
 
-无论填哪一份模板，下列两条是硬约束，违反必须重写。
+These two rules apply to every report. Violations must be rewritten.
 
-### Rule 1: 减少黑话 / 行话，说了就要解释
+### Rule 1: Minimize Jargon, Explain When Used
 
-技术术语第一次出现时必须**当场给一句白话解释**，不能假定读者懂。
+Technical terms must be explained **in the same sentence on first use**. Do not assume the reader knows them.
 
-正确示例：
-- "改了一个 P0 阻塞（最高优先级，会卡住后续所有工作）"
-- "用 deadlock detection（死锁检测，识别互相等待的循环）排查"
+Correct examples:
+- "Fixed a P0 blocker (highest priority, blocks all downstream work)"
+- "Used deadlock detection (finding circular wait chains) to investigate"
 
-错误示例：
-- "改了一个 P0"（老板版里 P0 没解释）
-- "用 deadlock detection 排查"（PM 版里死锁检测没解释）
+Wrong examples:
+- "Fixed a P0" (Executive version — P0 not explained)
+- "Used deadlock detection" (PM version — deadlock detection not explained)
 
-不同受众的黑话容忍度不同：
-- 老板版：0 黑话，全用业务语言
-- PM 版：可以有产品/项目术语（如 OKR、SLA），技术黑话必须解释
-- 主管版：技术术语可以保留，但跨团队/新造缩写第一次仍要解释
+Jargon tolerance per audience:
+- Executive: zero jargon, business language only
+- Project Manager: product/project terms OK (OKR, SLA); tech jargon must be explained
+- Engineering Lead: tech terms OK; cross-team / new acronyms still need a first-use explanation
 
-### Rule 2: 禁止完全指代 (代号 / 缩写单独出现)
+### Rule 2: No Bare References (Codes / Acronyms Standalone)
 
-任何 `A1`、`B2`、`BUG-123`、`TICKET-456`、`PR#789` 之类的代号、缩写、ticket 号**单独出现时，必须把代号代表的具体内容也写出来**。
+Any `A1`, `B2`, `BUG-123`, `TICKET-456`, `PR#789` etc. — when cited standalone, must include what the code refers to in the same sentence.
 
-正确示例：
-- "修了 BUG-123（用户登录态在多 tab 下丢失）"
-- "完成 A1 调查（订单金额计算错误的 5 个场景）"
-- "推动 PR#789（迁移配置中心到 Nacos）合并"
+Correct examples:
+- "Fixed BUG-123 (user login state lost across multiple tabs)"
+- "Completed A1 investigation (5 scenarios where order amount was miscalculated)"
+- "Pushed PR#789 (migrating config center to Nacos) to merge"
 
-错误示例：
-- "修了 BUG-123"（不知道是什么 bug）
-- "完成 A1 调查"（前面提过 A1–A10 但读者要翻上下文）
-- "推动 PR#789 合并"（不知道这个 PR 是干嘛的）
+Wrong examples:
+- "Fixed BUG-123" (reader doesn't know what bug)
+- "Completed A1 investigation" (A1–A10 mentioned earlier; reader must flip back)
+- "Pushed PR#789 to merge" (no idea what the PR does)
 
-注意：
-- 代号解释放在**第一次出现的句子里**，不要单开"代号表"附录（用户懒得看附录）
-- 如果某个代号贯穿全文（如同一个 ticket），**每段首次提到时仍要重复解释一次**，确保读者跳读也能看懂
-- 用户提示里若已经给了"代号 → 含义"映射 → **直接复用**，不要再让读者去翻用户原话
+Notes:
+- Code explanations go in the **first-use sentence**, not a separate "code legend" appendix (readers skip appendices)
+- If a code recurs throughout (e.g. same ticket), re-explain on the first mention **in each report section** so skimmers can still understand
+- If the user's prompt already provides a "code → meaning" map → reuse it directly; don't make the reader dig back
 
 ## Templates
 
-### 老板版（Executive）— ≤ 250 字
+### Executive — ≤ 250 words
 
 ```
-## Executive 视角
+## Executive View
 
 **Status**: 🟢 / 🟡 / 🔴
-**TL;DR**: <1 句最重要的进展>
+**TL;DR**: <one-sentence biggest progress>
 
-**整体链路状态**:
-- 需求 → 设计 → 实现 → 验证 → 部署: <各环节 1 词>
-- 阻塞后续工作的硬问题: <无 / 有 + 一句话>
+**Pipeline State**:
+- Requirements → Design → Implementation → Verification → Deployment: <one word per stage>
+- Hard blockers halting downstream work: <none / yes + one sentence>
 
-**关键 ask**:
-- <决策>: <背景> — <建议> — by <日期>
+**Key Asks**:
+- <decision>: <context> — <recommendation> — by <date>
 
-**里程碑**:
-- ✅ <日期> — <事项>
-- 🎯 <日期> — <事项>
+**Milestones**:
+- ✅ <date> — <event>
+- 🎯 <date> — <event>
 
-**风险**: <风险>: <缓解方案>
+**Risks**: <risk>: <mitigation>
 ```
 
-### PM 版（Project Manager）— ≤ 400 字
+### Project Manager — ≤ 400 words
 
 ```
-## Project Manager 视角
+## Project Manager View
 
-**本期目标**: <这一段要交付的应用能力，1 句>
+**This Window's Goal**: <capability delivered to users, 1 sentence>
 
-**已交付（用户能做什么）**:
-- <特性>: <用户视角描述> — <何时可用>
+**Shipped (what users can now do)**:
+- <feature>: <user-facing description> — <when available>
 - ...
 
-**对用户/业务的影响**:
-- <指标 / 受众 / 时机>
+**Impact on Users / Business**:
+- <metric / audience / timing>
 
-**依赖与协作（需要谁做什么）**:
-- <团队/人>: <X> by <日期>
+**Dependencies & Coordination (who must do what)**:
+- <team/person>: <X> by <date>
 - ...
 
-**Coming Next（对外可承诺）**:
-- <特性> — <大致时间窗>
+**Coming Next (committable externally)**:
+- <feature> — <rough window>
 - ...
 
-**已知问题**:
-- <issue> — <workaround 或 ETA>
+**Known Issues**:
+- <issue> — <workaround or ETA>
 ```
 
-### 开发主管版（Engineering Lead）— ≤ 600 字
+### Engineering Lead — ≤ 600 words
 
 ```
-## Engineering Lead 视角
+## Engineering Lead View
 
-**Goal**: <技术目标 1 句>
+**Goal**: <technical goal, 1 sentence>
 
 **Shipped**:
-- <commit sha> <改动文件> — <做了什么 / 为什么> — <链接到 PR/commit>
+- <commit sha> <changed file> — <what / why> — <link to PR/commit>
 - ...
 
 **In Progress**:
-- <事项> — <owner> — <预计完成> — <风险>
+- <item> — <owner> — <ETA> — <risk>
 
-**技术决策**:
-- <决策>: <理由> / 弃用方案: <被拒的原因>
+**Technical Decisions**:
+- <decision>: <reasoning> / rejected alternative: <why rejected>
 - ...
 
-**Blockers / 风险**:
-- <blocker>: <影响范围> — <需要谁来解>
+**Blockers / Risks**:
+- <blocker>: <impact scope> — <who unblocks>
 - ...
 
-**改动文件清单**:
+**Changed Files**:
 - `<path>` (+x, -y)
 - ...
 
-**下一阶段技术重点**:
+**Next Phase Technical Focus**:
 - ...
 ```
 
 ## State File Location
 
-**硬性规则**：状态文件**只能**写在 `<cwd>/.rep2me/state.json`。禁止写到 `<skill_dir>/state.json` 或任何 skill 安装目录下 — 那是跨项目共享路径，会污染源仓且让窗口起点跨项目错位。
+**Hard rule**: state.json must live ONLY in `<cwd>/.claude/.rep2me/state.json`. Never write to `<skill_dir>/state.json` or any path under a `skills/` directory — those are cross-project paths that will corrupt the source repo and drift window start times between projects.
 
-`<cwd>` = 当前工作目录。执行时用 `pwd` 解析。
+`<cwd>` = current working directory. Resolve at runtime with `pwd`.
 
-### 读取（Step 1b）
+### Read (Step 1b)
 
 ```bash
-STATE_DIR="$PWD/.rep2me"
+STATE_DIR="$PWD/.claude/.rep2me"
 STATE_FILE="$STATE_DIR/state.json"
 mkdir -p "$STATE_DIR"
 ```
 
-如果 `$STATE_FILE` 不存在 → 视为首次运行（进入 Step 1c），**不要**去 `<skill_dir>` 找 fallback。
+If `$STATE_FILE` does not exist → first run (go to Step 1c). Do NOT look for a fallback anywhere else.
 
-### 写入（Step 6）
+### Write (Step 6)
 
-汇报完成后：
+After the report:
 
 ```bash
-STATE_DIR="$PWD/.rep2me"
+STATE_DIR="$PWD/.claude/.rep2me"
 STATE_FILE="$STATE_DIR/state.json"
 mkdir -p "$STATE_DIR"
 cat > "$STATE_FILE" <<EOF
 {
+  "language": "<BCP-47 from Q1>",
   "last_reported_at": "<ISO8601>",
   "last_commit_sha": "<short SHA or null>",
   "report_count": <N>,
@@ -288,62 +306,65 @@ cat > "$STATE_FILE" <<EOF
 EOF
 ```
 
-**禁止**用 Write/Edit 工具写到 `~/.claude/skills/rep2me/state.json` 或任何含 `skills/` 的路径。如果 `<cwd>/.rep2me` 不可写 → 提示用户而不是回退到 skill_dir。
+**Forbidden**: Write/Edit to `~/.claude/skills/rep2me/state.json` or any path containing `skills/`. If `<cwd>/.claude/.rep2me` is not writable → prompt the user; do NOT silently fall back to skill_dir.
 
-### 字段定义
+### Field Definition
 
 ```json
 {
+  "language": "BCP-47 code (en, zh, ja, ko, fr, ...)",
   "last_reported_at": "ISO8601 timestamp",
   "last_commit_sha": "git short SHA or null",
   "report_count": 3,
-  "notes": "可选,最近一次窗口的简短描述"
+  "notes": "optional, one-line description of the most recent window"
 }
 ```
 
-### 首次运行（Step 1c）
+- `language` is set once in Q1 of the first run and reused for every subsequent report in this project. To change → edit the file or delete it to be re-prompted.
+- `report_count` increments on each successful write.
 
-state.json 不存在时提示用户从下列选项选起点（**不要默认猜**）：
-- 本周一 00:00
-- 本月 1 号 00:00
-- 指定 commit SHA（执行 `git log --oneline -1 <sha>` 验证存在）
-- 指定日期（YYYY-MM-DD）
+### First Run (Step 1c)
 
-选定后立即按"写入"段落的 bash 命令落盘，避免下次再问。
+When state.json is missing, prompt the user with two questions in order. **Do not guess either.**
 
-### 用户须知
+1. **Output language** — `en` / `zh` / free-form BCP-47. Persist in `language` field.
+2. **Window start** — this Monday / 1st of this month / a commit SHA / a YYYY-MM-DD date.
 
-- 把 `.rep2me/` 加进项目 `.gitignore`（推荐但非强制 — 团队共享时各自留自己的报告状态也行）
-- 想重置状态：`rm .rep2me/state.json`，下次跑会重新问起点
-- 搬家 / 换机：`.rep2me/` 跟项目走，不用管 skill 装在哪
+Write both answers to state.json via the Write bash block above so the next run skips both questions.
+
+### User Notes
+
+- Add `.claude/.rep2me/` to the project's `.gitignore` (recommended, not enforced — teams sharing a project may keep separate state files)
+- Reset state: `rm .claude/.rep2me/state.json`. Next run will re-prompt language + window start.
+- Move / re-install: `.claude/.rep2me/` lives with the project, independent of skill install location.
 
 ## Tips
 
-1. **3 份永不缺席**：用户说"给老板写一份" → 仍输出完整 3 份，老板那份加 `>>>` 标记。
-2. **先表后段**：summary table 让用户 5 秒看懂 3 个视角的差异。
-3. **状态可重置**：手动删 `state.json` 即可重新选起点。
-4. **无 git 也能跑**：跳过 git 部分纯靠会话上下文，状态文件 `last_commit_sha` 写 `null`。
-5. **跨窗口**：如果 git 部分跑出来 commit 列表为空但会话历史里有大量改动 → 提醒用户"git 状态显示无新 commit，但本次会话产生了 X 处变更，请检查是否忘记 commit"。
-6. **避免空话**：3 份都必须基于 Step 3 事实表，禁止"做了大量工作 / 进展顺利"这种无信息描述。
-7. **写作硬约束**：所有 3 份必须遵守 `Writing Rules` 章节里的 Rule 1（黑话行话当场解释）和 Rule 2（代号/缩写必须带具体含义），违反即重写。
-8. **跨平台安装**（让 `/rep2me` 在 Claude Code 里也能直接触发）：Claude Code 扫描 `~/.claude/skills/<name>/SKILL.md`。仓库自带跨平台 `install.sh`（bash，覆盖 Linux / macOS / Git Bash on Windows / WSL）和 Windows native `install.ps1`：
+1. **All three always present**: user says "write one for the boss" → still output all three, mark the boss version with `>>>`.
+2. **Table first, sections after**: summary table lets the user compare all three audiences in 5 seconds.
+3. **State is resettable**: delete `state.json` to re-pick start point.
+4. **No-git still works**: skip git section, rely on session context alone; `last_commit_sha: null`.
+5. **Cross-window check**: if git returns zero commits but session history shows lots of changes → warn the user "git shows no new commits, but this session produced X changes — did you forget to commit?"
+6. **No filler**: every section must come from the Step 3 fact table. Ban phrases like "did a lot of work / progressing well".
+7. **Writing rules apply**: all three sections must obey Rule 1 (explain jargon) and Rule 2 (no bare codes/acronyms). Violations → rewrite.
+8. **Cross-platform install** (so `/rep2me` triggers directly in Claude Code): Claude Code scans `~/.claude/skills/<name>/SKILL.md`. The repo ships with a cross-platform `install.sh` (bash; covers Linux / macOS / Git Bash on Windows / WSL) and a Windows-native `install.ps1`:
    ```bash
-   ./install.sh --target claude          # bash（推荐）
-   ./install.sh --target claude --copy   # 强制 copy 模式
+   ./install.sh --target claude          # bash (recommended)
+   ./install.sh --target claude --copy   # force copy mode
    ./install.sh --uninstall --target claude
    ```
    ```powershell
    powershell -ExecutionPolicy Bypass -File install.ps1 -Force   # Windows native
    ```
-   脚本逻辑：默认优先创建目录 symlink（单源真相，编辑即时生效），失败回退到复制。Git Bash on Windows 通常能直接 symlink；cmd/PowerShell 通常需要 Developer Mode 或管理员权限。详见 `README.md`。
-9. **安装后调用**：在 Claude Code 里直接 `/rep2me` 或 `/rep2me 本周`；`$ARGUMENTS` 会在 Step 1a 被自动解析成时间窗口。如果用户在 ZCode 里，prompt 中直接说 "rep2me 本周" 也能触发（description 驱动）。
+   Script logic: default attempts a directory symlink first (single source of truth; edits take effect immediately), falls back to copy if symlink fails. Git Bash on Windows can usually symlink; cmd/PowerShell typically needs Developer Mode or admin. See `README.md`.
+9. **Calling after install**: in Claude Code, `/rep2me` or `/rep2me this week`; `$ARGUMENTS` is auto-parsed in Step 1a. In ZCode, prompt with "rep2me this week" and the description drives triggering.
 
 ## Example Trigger Prompts
 
 - "rep2me"
-- "rep2me 本周"
-- "rep2me 6 月 1 日以来"
-- "给老板、PM、开发主管各写一份"
-- "汇报下我最近做的事"
-- "这周给三个受众的 status report"
-- "我干了啥，写个 multi-audience update"
+- "rep2me this week"
+- "rep2me since June 1"
+- "write one for boss, PM, and engineering lead"
+- "report on what I've been doing"
+- "this week's status report for three audiences"
+- "what did I do, write a multi-audience update"
