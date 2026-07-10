@@ -256,17 +256,41 @@ Claude Code 中调用 `/rep2me 本周` 时，`本周` 会作为 `$ARGUMENTS` 传
 
 ## State File Location
 
-状态文件**必须在项目内**，不能写在 skill 安装目录里。原因：
-- 不同项目有独立的 git/PR 上下文，跨项目共享状态会让窗口起点错位
-- 共享安装（如 symlink 安装）下写到 `<skill_dir>` 会污染源仓库的 git 工作树
+**硬性规则**：状态文件**只能**写在 `<cwd>/.rep2me/state.json`。禁止写到 `<skill_dir>/state.json` 或任何 skill 安装目录下 — 那是跨项目共享路径，会污染源仓且让窗口起点跨项目错位。
 
-**路径解析顺序**（找到第一个可写的就停）：
-1. `<cwd>/.rep2me/state.json` — 项目根下的隐藏目录；建议在项目的 `.gitignore` 里加一行 `.rep2me/`
-2. `<skill_dir>/state.json` — fallback，仅用于 backward compat（已存在老用户）
+`<cwd>` = 当前工作目录。执行时用 `pwd` 解析。
 
-`<cwd>` = 当前工作目录（Claude Code 调用时是用户当前 session 的 cwd；ZCode 由 agent 自行解析）。如果两个路径都不可写 → 提示用户而不是静默丢。
+### 读取（Step 1b）
 
-字段：
+```bash
+STATE_DIR="$PWD/.rep2me"
+STATE_FILE="$STATE_DIR/state.json"
+mkdir -p "$STATE_DIR"
+```
+
+如果 `$STATE_FILE` 不存在 → 视为首次运行（进入 Step 1c），**不要**去 `<skill_dir>` 找 fallback。
+
+### 写入（Step 6）
+
+汇报完成后：
+
+```bash
+STATE_DIR="$PWD/.rep2me"
+STATE_FILE="$STATE_DIR/state.json"
+mkdir -p "$STATE_DIR"
+cat > "$STATE_FILE" <<EOF
+{
+  "last_reported_at": "<ISO8601>",
+  "last_commit_sha": "<short SHA or null>",
+  "report_count": <N>,
+  "notes": "<one-line summary>"
+}
+EOF
+```
+
+**禁止**用 Write/Edit 工具写到 `~/.claude/skills/rep2me/state.json` 或任何含 `skills/` 的路径。如果 `<cwd>/.rep2me` 不可写 → 提示用户而不是回退到 skill_dir。
+
+### 字段定义
 
 ```json
 {
@@ -277,11 +301,21 @@ Claude Code 中调用 `/rep2me 本周` 时，`本周` 会作为 `$ARGUMENTS` 传
 }
 ```
 
-首次运行的起点选项（在 state.json 不存在时提示用户）：
+### 首次运行（Step 1c）
+
+state.json 不存在时提示用户从下列选项选起点（**不要默认猜**）：
 - 本周一 00:00
 - 本月 1 号 00:00
 - 指定 commit SHA（执行 `git log --oneline -1 <sha>` 验证存在）
 - 指定日期（YYYY-MM-DD）
+
+选定后立即按"写入"段落的 bash 命令落盘，避免下次再问。
+
+### 用户须知
+
+- 把 `.rep2me/` 加进项目 `.gitignore`（推荐但非强制 — 团队共享时各自留自己的报告状态也行）
+- 想重置状态：`rm .rep2me/state.json`，下次跑会重新问起点
+- 搬家 / 换机：`.rep2me/` 跟项目走，不用管 skill 装在哪
 
 ## Tips
 
