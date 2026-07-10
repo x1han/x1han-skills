@@ -44,7 +44,7 @@ Claude Code 中调用 `/rep2me 本周` 时，`本周` 会作为 `$ARGUMENTS` 传
 
 #### 1b. 读取状态文件
 
-读 `<skill_dir>/state.json`，取：
+读状态文件（路径解析规则见 [State File Location](#state-file-location)），取：
 - `last_reported_at`（上次汇报的 ISO 时间戳）
 - `last_commit_sha`（上次汇报覆盖到的 commit SHA）
 
@@ -58,7 +58,7 @@ Claude Code 中调用 `/rep2me 本周` 时，`本周` 会作为 `$ARGUMENTS` 传
 - 指定 commit SHA（执行 `git log --oneline -1 <sha>` 验证存在）
 - 指定日期（YYYY-MM-DD）
 
-选定后立即把状态写进 `state.json`，避免下次再问。
+选定后立即把状态写进状态文件（路径解析规则见 [State File Location](#state-file-location)），避免下次再问。
 
 ### Step 2：抓取数据
 
@@ -121,7 +121,7 @@ Claude Code 中调用 `/rep2me 本周` 时，`本周` 会作为 `$ARGUMENTS` 传
 
 ### Step 6：更新状态
 
-汇报完成后，把这次窗口的截止写回 `<skill_dir>/state.json`：
+汇报完成后，把这次窗口的截止写回状态文件（路径解析规则见 [State File Location](#state-file-location)）：
 
 ```json
 {
@@ -256,7 +256,15 @@ Claude Code 中调用 `/rep2me 本周` 时，`本周` 会作为 `$ARGUMENTS` 传
 
 ## State File Location
 
-`<skill_dir>/state.json` — 与 SKILL.md 同级。
+状态文件**必须在项目内**，不能写在 skill 安装目录里。原因：
+- 不同项目有独立的 git/PR 上下文，跨项目共享状态会让窗口起点错位
+- 共享安装（如 symlink 安装）下写到 `<skill_dir>` 会污染源仓库的 git 工作树
+
+**路径解析顺序**（找到第一个可写的就停）：
+1. `<cwd>/.rep2me/state.json` — 项目根下的隐藏目录；建议在项目的 `.gitignore` 里加一行 `.rep2me/`
+2. `<skill_dir>/state.json` — fallback，仅用于 backward compat（已存在老用户）
+
+`<cwd>` = 当前工作目录（Claude Code 调用时是用户当前 session 的 cwd；ZCode 由 agent 自行解析）。如果两个路径都不可写 → 提示用户而不是静默丢。
 
 字段：
 
