@@ -1,15 +1,15 @@
 ---
 name: rep2me
-description: Generate a tri-audience work report covering recent agent activity (current session history plus git/PR changes since the last report). Use when the user asks for a status report, weekly recap, "what did I do", "汇报最近的工作", "汇报本周", "给老板/PM/开发主管各写一份", progress report, multi-audience update, or wants the same work summarized for multiple audiences at once (engineering lead / project manager / executive). Produces three parallel reports in a single response, never picks just one.
+description: Generate a tri-audience work report covering recent agent activity (current session history plus git/PR changes since the last report). Use when the user asks for a status report, weekly recap, "what did I do", "汇报最近的工作", "汇报本周", "给老板/PM/开发主管各写一份", progress report, multi-audience update, or wants the same work summarized for multiple audiences at once (Coding Leader / project manager / BOSS). Produces three parallel reports in a single response, never picks just one.
 ---
 
 # rep2me — Tri-Audience Work Report
 
 Translate the agent's recent work (session context + git commits/PR changes) into three reports from different perspectives, in a single response:
 
-- **Engineering Lead version**: code-level — files/modules, technical decisions, PR links, blockers
+- **Coding Leader version**: code-level — files/modules, technical decisions, PR links, blockers
 - **Project Manager version**: application-level — features, user impact, dependencies, timeline
-- **Executive version**: high-level — pipeline completion, key risks, milestones, asks
+- **BOSS version**: high-level — pipeline completion, key risks, milestones, asks
 
 Always output all three. If the user names only one audience, still output all three and visually mark the requested one.
 
@@ -18,7 +18,7 @@ Always output all three. If the user names only one audience, still output all t
 Trigger on:
 - User says "report / status / update / recap / summary"
 - User asks "what did I do / what's been done this week / progress last week"
-- User says "write a report for engineering lead / PM / boss / investor"
+- User says "write a report for Coding Leader / PM / boss / investor"
 - User mentions "tri-audience / multi-view / one report for several people / multi-purpose"
 
 Do NOT trigger for: pure documentation writing (no "recent work" semantics), pure code review, single-bug postmortems.
@@ -100,14 +100,14 @@ Normalize the Step 2 raw data into uniform fact entries, each carrying:
 | `goal` | the goal of this work slice | all three |
 | `shipped` | completed artifacts (commit SHA / file path) | lead + PM |
 | `in_progress` | ongoing, not done | lead + PM |
-| `decisions` | technical decisions + alternatives + reasoning | lead + executive |
+| `decisions` | technical decisions + alternatives + reasoning | lead + BOSS |
 | `files` | changed-file list | lead |
-| `impact` | application / user impact | PM + executive |
+| `impact` | application / user impact | PM + BOSS |
 | `blockers` | what's stuck + who unblocks | all three |
-| `dependencies` | what other teams/people must do | PM + executive |
+| `dependencies` | what other teams/people must do | PM + BOSS |
 | `coming_next` | next-phase plan | all three |
-| `risks` | risks + mitigations | executive + lead |
-| `asks` | decisions the user must escalate to leadership | executive |
+| `risks` | risks + mitigations | BOSS + lead |
+| `asks` | decisions the user must escalate to leadership | BOSS |
 
 Drop: process chatter, retry details, anything outside the current window.
 
@@ -115,9 +115,9 @@ Drop: process chatter, retry details, anything outside the current window.
 
 Use the Step 3 fact table to fill all three reports simultaneously. Per-report trim:
 
-- **Engineering Lead**: keep `shipped` / `decisions` / `files` / `blockers` / `in_progress`; code snippets allowed
+- **Coding Leader**: keep `shipped` / `decisions` / `files` / `blockers` / `in_progress`; code snippets allowed
 - **Project Manager**: keep `shipped` (translated to user view) / `impact` / `dependencies` / `coming_next` + window; drop tech jargon
-- **Executive**: keep `goal` / `blockers` / `asks` / `risks` / pipeline completion; drop all commit/file/tech terms
+- **BOSS**: keep `goal` / `blockers` / `asks` / `risks` / pipeline completion; drop all commit/file/tech terms
 
 ### Step 5: Output
 
@@ -126,9 +126,9 @@ Fixed output order:
 1. **Top line (1)**: this window (e.g. "Window: 2026-07-07 → 2026-07-10")
 2. **Summary table**: 3 rows × 5 columns, compressing each report's core into one row for comparison
 3. **Three full sections** (in this language — see `state.json.language`):
-   - Executive ≤ 250 words
+   - BOSS ≤ 250 words
    - Project Manager ≤ 400 words
-   - Engineering Lead ≤ 600 words (code snippets allowed)
+   - Coding Leader ≤ 600 words (code snippets allowed)
 4. **Bottom line (1)**: "Next /rep2me will auto-cover: <last_reported_at> → now"
 
 If the user's prompt named a specific audience → prefix that section's heading with `>>>` to highlight it, but still output all three.
@@ -164,13 +164,13 @@ Correct examples:
 - "Used deadlock detection (finding circular wait chains) to investigate"
 
 Wrong examples:
-- "Fixed a P0" (Executive version — P0 not explained)
+- "Fixed a P0" (BOSS version — P0 not explained)
 - "Used deadlock detection" (PM version — deadlock detection not explained)
 
 Jargon tolerance per audience:
-- Executive: zero jargon, business language only
+- BOSS: zero jargon, business language only
 - Project Manager: product/project terms OK (OKR, SLA); tech jargon must be explained
-- Engineering Lead: tech terms OK; cross-team / new acronyms still need a first-use explanation
+- Coding Leader: tech terms OK; cross-team / new acronyms still need a first-use explanation
 
 ### Rule 2: No Bare References (Codes / Acronyms Standalone)
 
@@ -193,10 +193,10 @@ Notes:
 
 ## Templates
 
-### Executive — ≤ 250 words
+### BOSS — ≤ 250 words
 
 ```
-## Executive View
+## BOSS View
 
 **Status**: 🟢 / 🟡 / 🔴
 **TL;DR**: <one-sentence biggest progress>
@@ -241,10 +241,10 @@ Notes:
 - <issue> — <workaround or ETA>
 ```
 
-### Engineering Lead — ≤ 600 words
+### Coding Leader — ≤ 600 words
 
 ```
-## Engineering Lead View
+## Coding Leader View
 
 **Goal**: <technical goal, 1 sentence>
 
@@ -364,7 +364,7 @@ Write both answers to state.json via the Write bash block above so the next run 
 - "rep2me"
 - "rep2me this week"
 - "rep2me since June 1"
-- "write one for boss, PM, and engineering lead"
+- "write one for boss, PM, and Coding Leader"
 - "report on what I've been doing"
 - "this week's status report for three audiences"
 - "what did I do, write a multi-audience update"
