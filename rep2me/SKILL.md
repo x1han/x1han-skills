@@ -271,72 +271,43 @@ Notes:
 - ...
 ```
 
-## State File Location
+## Project Root Resolution
 
-**Hard rule**: state.json must live ONLY in `<cwd>/.claude/.rep2me/state.json`. Never write to `<skill_dir>/state.json` or any path under a `skills/` directory — those are cross-project paths that will corrupt the source repo and drift window start times between projects.
+`<project_root>` is the single anchor for all state resolution and writes. It is computed **once** at the start of every `/rep2me` run via this strict ordered chain (each step either yields an absolute path or falls through):
 
-`<cwd>` = current working directory. Resolve at runtime with `pwd`.
+| Priority | Source | Command | Fallback |
+|---|---|---|---|
+| 1 | Git main repo working tree (worktree-aware) | detect via `--git-common-dir` vs `--git-dir`; if different, `dirname $(git rev-parse --git-common-dir)`; else `git rev-parse --show-toplevel` | → step 2 |
+| 2 | Git superproject (submodule case) | `git rev-parse --show-superproject-working-tree 2>/dev/null` (only if step 1 returned a value AND we're inside that repo) | → step 3 |
+| 3 | Walk up from `$PWD` to nearest `CLAUDE.md` | loop `cd ..` and `test -f CLAUDE.md` | → step 4 |
+| 4 | `$PWD` itself | `pwd -P` (realpath, no symlinks) | — (final fallback) |
 
-### Read (Step 1b)
-
-```bash
-STATE_DIR="$PWD/.claude/.rep2me"
-STATE_FILE="$STATE_DIR/state.json"
-mkdir -p "$STATE_DIR"
-```
-
-If `$STATE_FILE` does not exist → first run (go to Step 1c). Do NOT look for a fallback anywhere else.
-
-### Write (Step 6)
-
-After the report:
+**Step 1 detail (worktree detection):**
 
 ```bash
-STATE_DIR="$PWD/.claude/.rep2me"
-STATE_FILE="$STATE_DIR/state.json"
-mkdir -p "$STATE_DIR"
-cat > "$STATE_FILE" <<EOF
-{
-  "language": "<BCP-47 from Q1>",
-  "last_reported_at": "<ISO8601>",
-  "last_commit_sha": "<short SHA or null>",
-  "report_count": <N>,
-  "notes": "<one-line summary>"
-}
-EOF
+GIT_COMMON_DIR="$(git rev-parse --git-common-dir 2>/dev/null)"
+if [[ -n "$GIT_COMMON_DIR" ]]; then
+    GIT_DIR="$(git rev-parse --git-dir 2>/dev/null)"
+    if [[ "$GIT_DIR" != "$GIT_COMMON_DIR" ]]; then
+        # We are in a worktree; project_root = main repo working tree
+        PROJECT_ROOT="$(dirname "$GIT_COMMON_DIR")"
+    else
+        # Main repo
+        PROJECT_ROOT="$(git rev-parse --show-toplevel)"
+    fi
+fi
 ```
 
-**Forbidden**: Write/Edit to `~/.claude/skills/rep2me/state.json` or any path containing `skills/`. If `<cwd>/.claude/.rep2me` is not writable → prompt the user; do NOT silently fall back to skill_dir.
+This handles worktrees correctly: without this detection, `git rev-parse --show-toplevel` from a worktree returns the worktree own path (not main), which would silently misplace state in worktrees.
 
-### Field Definition
+**Key invariants:**
+- This is the **only** place `$PWD` appears in the entire skill. Every other step uses `<project_root>`.
+- `<project_root>` is computed once at run start; all subsequent reads and writes target it.
+- Step 2 only runs if step 1 succeeded (we are in a git repo); it returns the parent project working tree for submodule scenarios.
+- Step 3 handles non-git projects where the user has placed a `CLAUDE.md` somewhere up the tree.
+- Step 4 is the last-resort anchor for non-git projects with no CLAUDE.md anywhere up the tree.
 
-```json
-{
-  "language": "BCP-47 code (en, zh, ja, ko, fr, ...)",
-  "last_reported_at": "ISO8601 timestamp",
-  "last_commit_sha": "git short SHA or null",
-  "report_count": 3,
-  "notes": "optional, one-line description of the most recent window"
-}
-```
-
-- `language` is set once in Q1 of the first run and reused for every subsequent report in this project. To change → edit the file or delete it to be re-prompted.
-- `report_count` increments on each successful write.
-
-### First Run (Step 1c)
-
-When state.json is missing, prompt the user with two questions in order. **Do not guess either.**
-
-1. **Output language** — `en` / `zh` / free-form BCP-47. Persist in `language` field.
-2. **Window start** — this Monday / 1st of this month / a commit SHA / a YYYY-MM-DD date.
-
-Write both answers to state.json via the Write bash block above so the next run skips both questions.
-
-### User Notes
-
-- Add `.claude/.rep2me/` to the project's `.gitignore` (recommended, not enforced — teams sharing a project may keep separate state files)
-- Reset state: `rm .claude/.rep2me/state.json`. Next run will re-prompt language + window start.
-- Move / re-install: `.claude/.rep2me/` lives with the project, independent of skill install location.
+**`<project_root>` is what the skill writes to, never `$PWD`.** When invoked from `/proj/scripts/`, every file (state.json, CLAUDE.md block, MEMORY.md fact) lands under `/proj/`, not `/proj/scripts/`.
 
 ## Tips
 
