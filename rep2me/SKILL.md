@@ -309,6 +309,25 @@ This handles worktrees correctly: without this detection, `git rev-parse --show-
 
 **`<project_root>` is what the skill writes to, never `$PWD`.** When invoked from `/proj/scripts/`, every file (state.json, CLAUDE.md block, MEMORY.md fact) lands under `/proj/`, not `/proj/scripts/`.
 
+## State Resolution Chain (Step 1b)
+
+Once `<project_root>` is known, the skill resolves the absolute state file path P:
+
+| Priority | Source | Failure mode |
+|---|---|---|
+| 1 | `<project_root>/CLAUDE.md` — `<!-- rep2me-state: /abs/path -->` marker | absent → step 2 |
+| 2 | Project `MEMORY.md` — line beginning with `- [rep2me state path](rep2me-state-path.md) — ` | absent → step 3 |
+| 3 | `<project_root>/.claude/.rep2me/state.json` (does it exist on disk?) | exists → use; absent → step 4 |
+| 4 | **Migration scan** (see Migration section) — search legacy paths under `<project_root>` and `$PWD` | found candidate(s) → migrate + use; none found → first-run flow |
+
+After P is found, validate it (see Edge Cases). If the file is corrupt or missing required fields, abort with actionable error (do not silently re-init).
+
+**Cross-cutting parser rules:**
+- If `<project_root>/CLAUDE.md` exists but the `<!-- rep2me:start -->` marker is present without `<!-- rep2me:end -->` (partial write, corruption), treat as "marker absent" → fall through to step 2. Log `⚠️ CLAUDE.md rep2me block corrupted (start without end); ignoring.`. Do **not** rewrite at a partial path.
+- If `MEMORY.md` has multiple lines matching `- [rep2me state path](`, pick the first. Log a warning so the user can clean up duplicates.
+- All bash examples in SKILL.md must quote path variables: `stat -c %Y "$P"`, `mv "$winner" "$canonical_path"`, `rm -- "$loser"`.
+
+
 ## Tips
 
 1. **All three always present**: user says "write one for the boss" → still output all three, mark the boss version with `>>>`.
