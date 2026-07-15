@@ -523,6 +523,44 @@ Even with this warning, all writes use atomic-rename so partial corruption canno
 | `rm -rf <project_root>/.claude/.rep2me/` | state.json gone → first-run flow if CLAUDE.md / MEMORY.md also gone, else bootstrap via markers |
 | Delete all three | Clean first-run state |
 
+## Migration (one-time)
+
+Triggered when State Resolution Chain step 3 misses (no `<project_root>/.claude/.rep2me/state.json` exists). The skill scans for legacy `state.json` candidates **at four locations**:
+
+| Path | Source | Migration behavior |
+|---|---|---|
+| `<project_root>/.claude/.rep2me/state.json` | `ca568ea` (current rule) | Already at canonical location — should be found by §3 step 3; if not, treat as Path stale |
+| `<project_root>/.rep2me/state.json` | `0ce0b16` (older rule) | Candidate |
+| `<$PWD>/.claude/.rep2me/state.json` | subdir-orphan from pre-redesign | **Candidate** (addresses the bug class this redesign is meant to fix) |
+| `<$PWD>/.rep2me/state.json` | subdir-orphan from pre-redesign, older rule | Candidate |
+| `~/.claude/skills/rep2me/state.json` | `269fd53` (initial) | **Excluded** — hardcoded absolute path; forbidden by hard rule |
+
+Steps:
+
+```
+1. Collect candidate state.json files at the four candidate paths above
+2. Drop ~/.claude/skills/rep2me/state.json unconditionally
+3. For each remaining candidate:
+   - Validate JSON parses; skip candidates with invalid JSON
+   - Validate required fields (last_reported_at, report_count, language); skip if missing
+4. Pick candidate with newest last_reported_at as winner
+   - Tie-break: prefer candidate already at <project_root>/.claude/.rep2me/state.json
+5. If winner != <project_root>/.claude/.rep2me/state.json:
+   - mkdir -p <canonical_dir>
+   - TMP=<canonical_path>.tmp.$$
+   - mv "$winner" "$TMP"
+   - mv "$TMP" "<canonical_path>"   # atomic-rename
+6. rm -- other candidates (no backup; one rm per loser)
+7. If state.json was just moved (winner != canonical): reuse its existing language + last_reported_at; do NOT re-prompt Q1/Q2.
+8. If no candidates survived validation: first-run flow (§4) with Q1+Q2 prompts.
+9. Continue to CLAUDE.md + MEMORY.md writes (§4).
+```
+
+Report line on successful migration: `🔧 Migrated state.json from <old_path> to <canonical_path>`. Report line on validation-skip: `⚠️ Legacy state.json <path> skipped (invalid JSON or missing fields)`.
+
+**Non-git projects:** If `<project_root>` was resolved via §2 step 4 (PWD fallback — no git, no CLAUDE.md ancestor), and the user is invoking from inside a project that has legacy state under `$PWD`, the migration still runs. The skill scans under `$PWD` exactly as for git projects. After migration, the project `CLAUDE.md` (if one gets created at first-run prompt) lands at `$PWD/CLAUDE.md`, which is also `<project_root>/CLAUDE.md` in the non-git case.
+
+
 
 
 
