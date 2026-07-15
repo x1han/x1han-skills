@@ -32,12 +32,12 @@ The first run will prompt you to pick a starting window (since the state file is
 | Agent | Skill root | Slash command | Status |
 |---|---|---|---|
 | Claude Code | `~/.claude/skills/rep2me/` | `/rep2me` | Verified |
-| ZCode | `~/.agents/skills/rep2me/` | prompt-driven (description triggers) | Default location (this is the source) |
-| OpenCode | `~/.config/opencode/skills/rep2me/` | (per OpenCode docs) | Best-effort path |
-| Cursor | `~/.cursor/skills/rep2me/` | (per Cursor docs) | Best-effort path |
-| Codex | `~/.codex/skills/rep2me/` | (per Codex docs) | Best-effort path |
+| ZCode | `~/.agents/skills/rep2me/` | prompt-driven (description triggers) | **Unsupported in this version** |
+| OpenCode | `~/.config/opencode/skills/rep2me/` | (per OpenCode docs) | **Unsupported in this version** |
+| Cursor | `~/.cursor/skills/rep2me/` | (per Cursor docs) | **Unsupported in this version** |
+| Codex | `~/.codex/skills/rep2me/` | (per Codex docs) | **Unsupported in this version** |
 
-> Only Claude Code's skill location was verified against official docs. Other paths are best-effort guesses based on community conventions — if they don't match your agent's actual location, edit `agent_path()` in `install.sh`.
+> **Note:** This version's state-resolution redesign uses Claude Code-specific conventions (`CLAUDE.md` markers, project memory via `~/.claude/projects/<hash>/memory/MEMORY.md`). Porting to other agents requires per-agent adapters and is out of scope. Only Claude Code is verified.
 
 ## Installation methods
 
@@ -123,7 +123,7 @@ First-run behavior: when `state.json` is missing, the skill prompts you to pick 
 
 ## How it works
 
-1. Read state file (`<skill_dir>/state.json`) for `last_reported_at` and `last_commit_sha`
+1. Read state file from the resolved `<project_root>` (per [Project State Resolution](#project-state-resolution)) — not from `<skill_dir>/state.json`.
 2. Pull data:
    - **Git evidence**: `git log`, `git diff --stat`, merged PRs since marker
    - **Session context**: decisions, blockers, artifacts from the current conversation
@@ -151,6 +151,21 @@ Or manually:
 ```bash
 rm -rf ~/.claude/skills/rep2me
 ```
+
+## Project State Resolution
+
+State lives at `<project_root>/.claude/.rep2me/state.json` and is independent of the skill install location. The path is recorded in `<project_root>/CLAUDE.md` and project memory (`MEMORY.md`) so it survives skill reinstalls and cross-machine clones.
+
+**Resolution order** on each `/rep2me` invocation:
+
+1. Read `<!-- rep2me-state: ... -->` marker from `<project_root>/CLAUDE.md`
+2. If absent, read `- [rep2me state path](rep2me-state-path.md) — ...` line from project `MEMORY.md`
+3. If absent, check `<project_root>/.claude/.rep2me/state.json` directly
+4. If absent, scan for legacy `state.json` candidates (`<project_root>/.rep2me/state.json`, subdir-orphan under `$PWD`) and migrate the winner
+
+`<project_root>` itself is computed via `git rev-parse --show-toplevel` (with explicit worktree detection so worktree runs target the main repo, not the worktree dir). For non-git projects, falls back to walking up from `$PWD` to find `CLAUDE.md`, or `$PWD` itself as last resort.
+
+See [SKILL.md](SKILL.md) §2 Project Root Resolution and §3 State Resolution Chain for the full algorithm.
 
 ## File layout
 
