@@ -74,6 +74,34 @@ If the user wants another language (e.g. `ja`, `ko`, `fr`), accept a free-form a
 
 Write both answers to state.json immediately via the bash command in [State File Location](#state-file-location) so the next run doesn't re-ask.
 
+#### 1d. Locate the Report Output Directory
+
+When `state.json.output_dir` is unset, scan the project for previously-written reports. The scan is bounded and skips common noise dirs:
+
+```bash
+find "<project_root>" -maxdepth 5 \( \
+    -path "*/node_modules" -o -path "*/.git" -o -path "*/.claude/.rep2me" \
+    -o -path "*/venv" -o -path "*/.venv" \
+    -o -path "*/__pycache__" -o -path "*/build" -o -path "*/dist" \
+  \) -prune -o -type f \( \
+    -iname "*report*" -o -iname "*weekly*" -o -iname "*status*" -o -iname "*recap*" \
+    -o -iname "*周报*" -o -iname "*月报*" \
+  \) -mtime -180 -printf '%h\n' 2>/dev/null \
+  | sort -u
+```
+
+Note: scans from `<project_root>` (per §2), not `$PWD`, so subdir invocation still finds reports at the project root.
+
+| Match | Action |
+|---|---|
+| 0 dirs | Default to `./reports/` and tell the user once: "Saving future reports to `./reports/`. Move them with `state.json.output_dir`." |
+| 1 dir | Use it. Persist as `state.json.output_dir`. |
+| 2+ dirs | **Do NOT pick silently.** Show the list with last-modified timestamps; ask the user to pick one or consolidate. Persist the choice. |
+
+If `state.json.output_dir` is set but the directory does not exist on disk, reset to null and run the scan above.
+
+This skill outputs the rendered report inline in chat; `output_dir` records where the user downstream save workflow should write it (typical filename: `rep2me-<YYYY-MM-DD>.md`). Subsequent runs reuse the persisted value and skip the scan.
+
 ### Step 2: Gather Data
 
 **A. Git evidence (run inside a git repo):**
