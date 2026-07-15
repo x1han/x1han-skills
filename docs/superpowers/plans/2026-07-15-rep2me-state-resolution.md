@@ -1083,9 +1083,16 @@ scenario_8_3_worktree_state_in_main_repo() {
     git worktree add -q -b feature "$wt"
     cd "$wt"
 
-    # Apply §2: project_root in a worktree = main repo
+    # Apply §2 step 1 with worktree detection
     local project_root
-    project_root="$(git rev-parse --show-toplevel)"
+    local git_common_dir git_dir
+    git_common_dir="$(git rev-parse --git-common-dir)"
+    git_dir="$(git rev-parse --git-dir)"
+    if [[ "$git_dir" != "$git_common_dir" ]]; then
+        project_root="$(dirname "$git_common_dir")"
+    else
+        project_root="$(git rev-parse --show-toplevel)"
+    fi
     [[ "$project_root" == "$SANDBOX" ]] && pass "worktree project_root = main repo" \
         || fail "worktree project_root = $project_root (want $SANDBOX)"
 

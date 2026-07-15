@@ -32,10 +32,28 @@ The user's proposed fix: on first run, write the state's **absolute path** into 
 
 | Priority | Source | Command | Fallback |
 |---|---|---|---|
-| 1 | Git toplevel of current dir | `git rev-parse --show-toplevel 2>/dev/null` | → step 2 |
+| 1 | Git main repo working tree (worktree-aware) | detect via `--git-common-dir` vs `--git-dir`; if different, `dirname $(git rev-parse --git-common-dir)`; else `git rev-parse --show-toplevel` | → step 2 |
 | 2 | Git superproject (submodule case) | `git rev-parse --show-superproject-working-tree 2>/dev/null` (only if step 1 returned a value AND we're inside that repo) | → step 3 |
 | 3 | Walk up from `$PWD` to nearest `CLAUDE.md` | loop `cd ..` and `test -f CLAUDE.md` | → step 4 |
 | 4 | `$PWD` itself | `pwd -P` (realpath, no symlinks) | — (final fallback) |
+
+**Step 1 detail (worktree detection):**
+
+```bash
+GIT_COMMON_DIR="$(git rev-parse --git-common-dir 2>/dev/null)"
+if [[ -n "$GIT_COMMON_DIR" ]]; then
+    GIT_DIR="$(git rev-parse --git-dir 2>/dev/null)"
+    if [[ "$GIT_DIR" != "$GIT_COMMON_DIR" ]]; then
+        # We're in a worktree; project_root = main repo's working tree
+        PROJECT_ROOT="$(dirname "$GIT_COMMON_DIR")"
+    else
+        # Main repo
+        PROJECT_ROOT="$(git rev-parse --show-toplevel)"
+    fi
+fi
+```
+
+This handles the user's stated requirement: "worktree 也按 git toplevel 走（让用户自己意识到在 worktree 里跑会写到主仓库）". Without this detection, `git rev-parse --show-toplevel` from a worktree returns the worktree's own path (not main's), which would silently misplace state in worktrees.
 
 **Key invariants:**
 - This is the **only** place `$PWD` appears in the entire spec. Every other step uses `<project_root>`.
