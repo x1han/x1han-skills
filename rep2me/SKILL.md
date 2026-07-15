@@ -327,6 +327,114 @@ After P is found, validate it (see Edge Cases). If the file is corrupt or missin
 - If `MEMORY.md` has multiple lines matching `- [rep2me state path](`, pick the first. Log a warning so the user can clean up duplicates.
 - All bash examples in SKILL.md must quote path variables: `stat -c %Y "$P"`, `mv "$winner" "$canonical_path"`, `rm -- "$loser"`.
 
+## First-Run Write Logic
+
+Triggered when State Resolution Chain yields no usable P. The skill computes canonical path:
+
+```
+P = <project_root>/.claude/.rep2me/state.json
+```
+
+Then performs three writes in order. **All three use atomic-rename** (write to `<file>.tmp.$$`, fsync if available, `mv` over original) to prevent partial-write corruption.
+
+### state.json (must succeed; abort otherwise)
+
+```bash
+mkdir -p "$(dirname "$P")"
+TMP="$P.tmp.$$"
+cat > "$TMP" <<EOF
+{ "language": "<from Q1>", "last_reported_at": "<ISO8601>",
+  "last_commit_sha": "<sha or null>", "report_count": <N>,
+  "output_dir": "<from Step 1d scan or null>",
+  "notes": "<one-line>" }
+EOF
+mv "$TMP" "$P"
+```
+
+If the `mv` fails (disk full, permission denied), output:
+
+```
+❌ state.json 写入失败（<stderr>）。请确认 <dirname P>/ 目录可写后重试。CLAUDE.md / MEMORY.md 未写入。
+```
+
+Then exit the run. CLAUDE.md / MEMORY.md must not be written if state.json failed — they would point at a non-existent file.
+
+### CLAUDE.md block (warn on failure, do not block)
+
+A three-line HTML-comment block, inserted via the `Edit` tool (not heredoc append — `Edit` is atomic):
+
+```markdown
+<!-- rep2me:start -->
+<!-- rep2me-state: /abs/path/to/state.json -->
+<!-- rep2me:end -->
+```
+
+| Current state of `<project_root>/CLAUDE.md` | Action |
+|---|---|
+| File does not exist | Create file containing only this 3-line block |
+| File exists, no `rep2me:start` block | Append block at end (preserves prior content) |
+| File exists with exactly one `rep2me:start` … `rep2me:end` pair, path equals P | No-op (idempotent) |
+| File exists with one pair, path differs from P | Replace content between markers with new path |
+| File exists with zero pairs (corrupted partial) | Log warning; append a fresh pair at end |
+| File exists with ≥2 pairs | Log `⚠️ Multiple rep2me blocks in CLAUDE.md; keeping first`; replace only first pair; tell user to remove duplicates |
+
+Write failure handling: warn `⚠️ CLAUDE.md 写入失败（<error>），下次 /rep2me 可能需要重新初始化`. Continue.
+
+### MEMORY.md fact (warn on failure, do not block)
+
+**Path discovery:** The skill locates its current project `MEMORY.md` by enumerating `~/.claude/projects/*/memory/MEMORY.md` and matching the active session project hash.
+
+**Why a one-line markdown index, not a `[[wikilink]]`:** Claude Code does not have a `[[wikilink]]` convention. The user existing memory format is regular markdown links, e.g. `[RTK-first workflow](feedback_rtk_first_workflow.md)`. The fact we append follows the same shape.
+
+**Write mechanism:** Use the `Edit` tool. Two files to write:
+
+(a) `~/.claude/projects/<hash>/memory/rep2me-state-path.md` — the fact file:
+
+```markdown
+---
+name: rep2me-state-path
+description: Absolute path to the rep2me state.json for this project
+metadata:
+  type: project
+---
+
+/abs/path/to/state.json
+```
+
+(b) `~/.claude/projects/<hash>/memory/MEMORY.md` — the index line. Edit rule:
+
+```
+- Find:    any line beginning with `- [rep2me state path](`
+- Replace: replace that entire line with `- [rep2me state path](rep2me-state-path.md) — /abs/path/to/state.json`
+- Else:    if no such line exists, append at end of MEMORY.md
+```
+
+| Current state of MEMORY.md | Action |
+|---|---|
+| No `- [rep2me state path](` line | Append a new index line at end |
+| One such line, path equals P | No-op (idempotent) |
+| One such line, path differs | Edit: replace the line path portion |
+| Multiple such lines | Edit: replace the first; log `⚠️ Multiple rep2me index lines in MEMORY.md; please remove duplicates` |
+
+Write failure handling: warn `⚠️ MEMORY.md 写入失败（<error>），跨机器恢复能力受限`. Continue.
+
+**Retry on every run:** Even when §3 resolved P from CLAUDE.md (i.e., not first-run), the skill still attempts the MEMORY.md write idempotently. A transient MEMORY.md failure on run N is repaired on run N+1 if conditions have improved.
+
+### Write order
+
+1. **state.json** (must succeed)
+2. **CLAUDE.md** (warn on failure, do not block)
+3. **MEMORY.md** (warn on failure, do not block)
+
+### First-run prompts (Step 1c)
+
+Q1 (language) and Q2 (window start) prompts fire **only** when state.json was just freshly written from scratch (no prior state). Specifically:
+
+- §3 resolved no P AND migration (§7) found no candidates → Q1 + Q2 fire, then writes
+- §3 resolved P but file was corrupt (bad JSON / missing required fields) → Q1 + Q2 do NOT re-fire; state.json is rebuilt from existing valid fields where possible, or aborted if too broken
+- Migration moved a valid existing state.json to canonical path → Q1 + Q2 do NOT re-fire; the existing `language` and `last_reported_at` are preserved
+
+
 
 ## Tips
 
