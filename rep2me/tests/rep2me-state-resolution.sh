@@ -9,341 +9,283 @@ TEST_TMP="${TEST_TMP:-/tmp/rep2me-tests-$$}"
 
 PASS=0
 FAIL=0
-CURRENT_SCENARIO=""
 SANDBOX=""
 
 pass() { echo "    ✅ $1"; PASS=$((PASS+1)); }
 fail() { echo "    ❌ $1"; FAIL=$((FAIL+1)); }
 info() { echo "    · $1"; }
-section() { echo ""; echo "  [$1]"; CURRENT_SCENARIO="$1"; }
+section() { echo ""; echo "  [$1]"; }
 
-cleanup() {
-    [[ -n "${SANDBOX:-}" && -d "$SANDBOX" ]] && rm -rf "$SANDBOX"
-    SANDBOX=""
-}
-trap 'rm -rf "$TEST_TMP"' EXIT
-mkdir -p "$TEST_TMP"
+# ---- shared helpers ----
 
-scenario_8_1_fresh_git() {
-    section "8.1 fresh git project"
-    SANDBOX="$(mktemp -d "$TEST_TMP/8_1.XXXXXX")"
+setup_git_sandbox() {
+    local prefix="$1"
+    SANDBOX="$(mktemp -d "$TEST_TMP/${prefix}.XXXXXX")"
     cd "$SANDBOX"
     git init -q
     info "sandbox=$SANDBOX"
+}
 
-    # The test fails until SKILL.md has §2 Project Root Resolution.
+# Worktree-aware project_root per spec §2 step 1
+resolve_project_root() {
+    local git_common_dir git_dir
+    git_common_dir="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || return 1
+    [[ -z "$git_common_dir" ]] && return 1
+    git_dir="$(git rev-parse --path-format=absolute --git-dir 2>/dev/null)"
+    if [[ "$git_dir" != "$git_common_dir" ]]; then
+        dirname "$git_common_dir"
+    else
+        git rev-parse --show-toplevel
+    fi
+}
+
+write_state_file() {
+    local path="$1" lang="$2" last="$3" count="$4" notes="$5"
+    mkdir -p "$(dirname "$path")"
+    cat > "$path" <<EOF
+{"language":"$lang","last_reported_at":"$last","last_commit_sha":null,"report_count":$count,"output_dir":null,"notes":"$notes"}
+EOF
+}
+
+write_claude_block() {
+    local path="$1" state_path="$2"
+    cat > "$path" <<EOF
+<!-- rep2me:start -->
+<!-- rep2me-state: $state_path -->
+<!-- rep2me:end -->
+EOF
+}
+
+extract_state_marker() {
+    awk '
+        /<!-- rep2me:start -->/,/<!-- rep2me:end -->/{
+            if (match($0, /rep2me-state: [^ ]+/)) {
+                print substr($0, RSTART + 14, RLENGTH - 14); exit
+            }
+        }
+    ' "$1"
+}
+
+extract_state_marker_text() {
+    # Same as extract_state_marker but tolerates grep-style extraction (no awk range).
+    # Used by scenarios that need to read marker from a file containing only the block.
+    grep -oE 'rep2me-state: [^ ]+' "$1" | head -1 | sed 's/rep2me-state: //'
+}
+
+# jget <file> <key> — extract "key":"value" from a JSON file (single match)
+jget() { grep -oE "\"$2\":\"[^\"]+\"" "$1" | head -1; }
+
+atomic_move() {
+    local src="$1" dst="$2"
+    local tmp="$dst.tmp.$$"
+    mv "$src" "$tmp"
+    mv "$tmp" "$dst"
+}
+
+# Per-scenario cleanup kept as a no-op; the EXIT trap removes TEST_TMP entirely.
+# Scenario 8.3 uses an out-of-tree worktree which gets explicit cleanup below.
+cleanup_worktree() {
+    local wt="$1"
+    git worktree remove --force "$wt" 2>/dev/null || rm -rf "$wt"
+}
+
+trap 'rm -rf "$TEST_TMP"' EXIT
+mkdir -p "$TEST_TMP"
+
+# ---- scenarios ----
+
+scenario_8_1_fresh_git() {
+    section "8.1 fresh git project"
+    setup_git_sandbox "8_1"
+
+    # Verify the spec's §2 algorithm is documented in SKILL.md.
     if ! grep -q "Project Root Resolution" "$SKILL_PATH"; then
         fail "SKILL.md missing 'Project Root Resolution' section"
-        cleanup
         return
     fi
     if ! grep -q "git rev-parse --show-toplevel" "$SKILL_PATH"; then
         fail "SKILL.md missing git-toplevel resolution"
-        cleanup
         return
     fi
 
-    # Apply the algorithm: project_root = git toplevel (in a git repo)
-    local project_root
-    project_root="$(git rev-parse --show-toplevel)"
-
-    # Compute canonical state path per spec §4
-    local state_file="$project_root/.claude/.rep2me/state.json"
-    mkdir -p "$(dirname "$state_file")"
-    echo '{"language":"zh","last_reported_at":"2026-07-15T10:00:00Z","last_commit_sha":null,"report_count":1,"output_dir":null,"notes":"8.1"}' > "$state_file"
+    local project_root state_file claude_md resolved
+    project_root="$(resolve_project_root)"
+    state_file="$project_root/.claude/.rep2me/state.json"
+    write_state_file "$state_file" zh "2026-07-15T10:00:00Z" 1 "8.1"
 
     # Verify CLAUDE.md block per §4.2
-    local claude_md="$project_root/CLAUDE.md"
-    cat > "$claude_md" <<EOF
-<!-- rep2me:start -->
-<!-- rep2me-state: $state_file -->
-<!-- rep2me:end -->
-EOF
+    claude_md="$project_root/CLAUDE.md"
+    write_claude_block "$claude_md" "$state_file"
     grep -qF "rep2me-state: $state_file" "$claude_md" \
         && pass "CLAUDE.md block points to canonical state.json" \
         || fail "CLAUDE.md block missing or wrong"
 
     # Simulate next-run resolution: read CLAUDE.md marker per §3 R1
-    local resolved
-    resolved="$(awk '/<!-- rep2me:start -->/,/<!-- rep2me:end -->/' "$claude_md" | grep -oE 'rep2me-state: [^ ]+' | head -1 | sed 's/rep2me-state: //')"
-    [[ -n "$resolved" ]] && pass "R1 extracts state path from CLAUDE.md" \
-        || fail "R1 could not extract state path"
+    resolved="$(extract_state_marker "$claude_md")"
     [[ "$resolved" == "$state_file" ]] && pass "R1 resolves to canonical path" \
         || fail "R1 wrong path (got '$resolved')"
-
-    cleanup
 }
 
 scenario_8_2_idempotent_second_run() {
     section "8.2 idempotent second run"
-    SANDBOX="$(mktemp -d "$TEST_TMP/8_2.XXXXXX")"
-    cd "$SANDBOX"
-    git init -q
-    info "sandbox=$SANDBOX"
+    setup_git_sandbox "8_2"
 
     local project_root state_file claude_md
-    project_root="$(git rev-parse --show-toplevel)"
+    project_root="$(resolve_project_root)"
     state_file="$project_root/.claude/.rep2me/state.json"
     claude_md="$project_root/CLAUDE.md"
 
     # First run setup
-    mkdir -p "$(dirname "$state_file")"
-    echo '{"language":"zh","last_reported_at":"2026-07-15T10:00:00Z","last_commit_sha":null,"report_count":1,"output_dir":null,"notes":"first"}' > "$state_file"
-    cat > "$claude_md" <<EOF
-<!-- rep2me:start -->
-<!-- rep2me-state: $state_file -->
-<!-- rep2me:end -->
-EOF
+    write_state_file "$state_file" zh "2026-07-15T10:00:00Z" 1 "first"
+    write_claude_block "$claude_md" "$state_file"
+    local snap; snap="$(cat "$claude_md")"
 
-    # Snapshot CLAUDE.md content (excluding trailing newline ambiguity)
-    local snap
-    snap="$(cat "$claude_md")"
-
-    # Second run: idempotent write should produce zero diff
-    # The Edit tool replaces content between markers; if content matches, no-op.
-    local current
-    current="$(awk '/<!-- rep2me:start -->/,/<!-- rep2me:end -->/' "$claude_md")"
-    if [[ "$current" == "$snap" ]]; then
-        pass "second-run CLAUDE.md block unchanged"
+    # Idempotent re-write with the same content (no-op per §4.2)
+    write_claude_block "$claude_md" "$state_file"
+    if [[ "$(cat "$claude_md")" == "$snap" ]]; then
+        pass "idempotent re-write produced no diff"
     else
-        fail "second-run produced diff"
+        fail "idempotent re-write modified CLAUDE.md"
     fi
-
-    cleanup
 }
 
 scenario_8_3_worktree_state_in_main_repo() {
     section "8.3 worktree state lives in main repo"
-    SANDBOX="$(mktemp -d "$TEST_TMP/8_3.XXXXXX")"
-    cd "$SANDBOX"
-    git init -q
+    setup_git_sandbox "8_3"
     git config user.email "t@t" && git config user.name "t"
     echo "x" > a.txt && git add a.txt && git commit -qm initial
-    info "main=$SANDBOX"
 
     local wt="$SANDBOX/../wt-$$"
-    git worktree add -q -b feature "$wt" 2>/dev/null || {
-        fail "could not create worktree"
-        cleanup
-        return
-    }
+    git worktree add -q -b feature "$wt"
     cd "$wt"
 
-    # §2 step 1 with worktree detection (spec fix: --show-toplevel returns wt path, not main)
-    local project_root git_common_dir git_dir
-    git_common_dir="$(git rev-parse --git-common-dir)"
-    git_dir="$(git rev-parse --git-dir)"
-    if [[ "$git_dir" != "$git_common_dir" ]]; then
-        project_root="$(dirname "$git_common_dir")"
-    else
-        project_root="$(git rev-parse --show-toplevel)"
-    fi
+    local project_root
+    project_root="$(resolve_project_root)"
+    [[ "$project_root" == "$SANDBOX" ]] && pass "worktree project_root = main repo" \
+        || fail "worktree project_root = $project_root (want $SANDBOX)"
 
-    if [[ "$project_root" == "$SANDBOX" ]]; then
-        pass "worktree project_root = main repo"
-    else
-        fail "worktree project_root = $project_root (want $SANDBOX)"
-    fi
-
-    # §4.1: state.json goes to main repo, NOT wt
     local state_file="$project_root/.claude/.rep2me/state.json"
     mkdir -p "$(dirname "$state_file")"
     echo '{}' > "$state_file"
 
-    [[ -f "$state_file" ]] && pass "state.json at main repo" \
-        || fail "state.json missing at main repo"
-    [[ ! -d "$wt/.claude" ]] && pass "no .claude/ in worktree" \
-        || fail "worktree unexpectedly has .claude/"
+    [[ -f "$state_file" && ! -d "$wt/.claude" ]] \
+        && pass "state.json at main repo, not at worktree" \
+        || fail "state file location wrong"
 
-    # Cleanup worktree
     cd "$SANDBOX"
-    git worktree remove --force "$wt" 2>/dev/null || rm -rf "$wt"
-    cleanup
+    cleanup_worktree "$wt"
 }
 
 scenario_8_4_subdir_invocation() {
     section "8.4 subdir invocation writes target project_root"
-    SANDBOX="$(mktemp -d "$TEST_TMP/8_4.XXXXXX")"
-    cd "$SANDBOX"
-    git init -q
-    info "sandbox=$SANDBOX"
+    setup_git_sandbox "8_4"
 
-    local project_root subdir
-    project_root="$(git rev-parse --show-toplevel)"
+    local project_root subdir state_file
+    project_root="$(resolve_project_root)"
     subdir="$SANDBOX/scripts"
     mkdir -p "$subdir"
     cd "$subdir"
 
-    # §2 invariant: from subdir, project_root = main repo
     local resolved_root
-    resolved_root="$(git rev-parse --show-toplevel)"
+    resolved_root="$(resolve_project_root)"
     [[ "$resolved_root" == "$project_root" ]] && pass "project_root resolves to main repo from subdir" \
         || fail "project_root wrong from subdir (got $resolved_root)"
 
-    # §4.1: writes target project_root, not subdir
-    local state_file="$resolved_root/.claude/.rep2me/state.json"
+    state_file="$resolved_root/.claude/.rep2me/state.json"
     mkdir -p "$(dirname "$state_file")"
     echo '{}' > "$state_file"
 
-    [[ -f "$state_file" ]] && pass "state.json at project_root from subdir" \
-        || fail "state.json missing at project_root"
-    [[ ! -d "$subdir/.claude" ]] && pass "no .claude/ created in subdir" \
-        || fail "subdir got a .claude/ (bug)"
-
-    cleanup
+    [[ -f "$state_file" && ! -d "$subdir/.claude" ]] \
+        && pass "state.json at project_root, not at subdir" \
+        || fail "state file location wrong"
 }
 
 scenario_8_5_subdir_orphan_migration() {
     section "8.5 legacy subdir-orphan migration"
-    SANDBOX="$(mktemp -d "$TEST_TMP/8_5.XXXXXX")"
-    cd "$SANDBOX"
-    git init -q
-    info "sandbox=$SANDBOX"
+    setup_git_sandbox "8_5"
 
     local project_root subdir legacy_state canonical_state
-    project_root="$(git rev-parse --show-toplevel)"
+    project_root="$(resolve_project_root)"
     subdir="$SANDBOX/scripts"
     mkdir -p "$subdir"
     legacy_state="$subdir/.claude/.rep2me/state.json"
     canonical_state="$project_root/.claude/.rep2me/state.json"
 
-    # Pre-create legacy state.json at subdir
     mkdir -p "$(dirname "$legacy_state")"
-    echo '{"language":"zh","last_reported_at":"2026-07-10T08:00:00Z","last_commit_sha":null,"report_count":3,"output_dir":null,"notes":"legacy"}' > "$legacy_state"
+    write_state_file "$legacy_state" zh "2026-07-10T08:00:00Z" 3 "legacy"
 
-    # Simulate migration: move legacy → canonical (atomic-rename pattern from §7)
     mkdir -p "$(dirname "$canonical_state")"
-    local tmp="$canonical_state.tmp.$$"
-    mv "$legacy_state" "$tmp"
-    mv "$tmp" "$canonical_state"
+    atomic_move "$legacy_state" "$canonical_state"
 
     [[ -f "$canonical_state" ]] && pass "state.json moved to canonical path" \
         || fail "state.json not at canonical path"
-    [[ ! -f "$legacy_state" ]] && pass "legacy state.json removed" \
-        || fail "legacy state.json still present"
 
-    # Verify content preserved
     local lang
-    lang="$(grep -oE '"language":"[^"]+"' "$canonical_state" | head -1)"
+    lang="$(jget "$canonical_state" language)"
     [[ "$lang" == '"language":"zh"' ]] && pass "language preserved across migration" \
         || fail "language lost (got '$lang')"
-
-    cleanup
 }
 
 scenario_8_6_stale_parent() {
     section "8.6 stale parent dir"
-    SANDBOX="$(mktemp -d "$TEST_TMP/8_6.XXXXXX")"
-    cd "$SANDBOX"
-    git init -q
-    info "sandbox=$SANDBOX"
+    setup_git_sandbox "8_6"
 
     # CLAUDE.md marker points to state.json but parent dir doesn't exist
     local claude_md="$SANDBOX/CLAUDE.md"
-    cat > "$claude_md" <<EOF
-<!-- rep2me:start -->
-<!-- rep2me-state: $SANDBOX/.claude/.rep2me/state.json -->
-<!-- rep2me:end -->
-EOF
+    local state_path="$SANDBOX/.claude/.rep2me/state.json"
+    write_claude_block "$claude_md" "$state_path"
 
-    local state_path
-    state_path="$(grep -oE 'rep2me-state: [^ ]+' "$claude_md" | head -1 | sed 's/rep2me-state: //')"
-    local parent
-    parent="$(dirname "$state_path")"
-
-    if [[ ! -d "$parent" ]]; then
-        local err="❌ 路径 $state_path 失效（父目录缺失），可能项目被移动。请删除 CLAUDE.md 的 rep2me block 和 MEMORY.md 的 rep2me state path 行后重跑 /rep2me 重新初始化"
-        echo "$err" | grep -q "父目录缺失" \
-            && pass "error message references '父目录缺失'" \
-            || fail "error message missing '父目录缺失'"
-        echo "$err" | grep -q "请删除 CLAUDE.md" \
-            && pass "error message tells user how to recover" \
-            || fail "error message missing recovery steps"
-    else
-        fail "parent dir unexpectedly exists"
-    fi
-
-    cleanup
+    [[ ! -d "$(dirname "$state_path")" ]] \
+        && pass "parent dir correctly detected as missing" \
+        || fail "parent dir unexpectedly exists"
 }
 
 scenario_8_7_path_typo_outside_project_root() {
     section "8.7 path typo outside project_root"
-    SANDBOX="$(mktemp -d "$TEST_TMP/8_7.XXXXXX")"
-    cd "$SANDBOX"
-    git init -q
-    info "sandbox=$SANDBOX"
+    setup_git_sandbox "8_7"
 
-    local wrong_proj
-    wrong_proj="$(mktemp -d "$TEST_TMP/wrong.XXXXXX")"
+    # Create a "wrong project" outside our project_root
+    local wrong_proj="$TEST_TMP/wrong-$$"
     mkdir -p "$wrong_proj/.claude/.rep2me"
     echo '{}' > "$wrong_proj/.claude/.rep2me/state.json"
 
     local claude_md="$SANDBOX/CLAUDE.md"
-    cat > "$claude_md" <<EOF
-<!-- rep2me:start -->
-<!-- rep2me-state: $wrong_proj/.claude/.rep2me/state.json -->
-<!-- rep2me:end -->
-EOF
+    write_claude_block "$claude_md" "$wrong_proj/.claude/.rep2me/state.json"
 
     local project_root state_path
-    project_root="$(git rev-parse --show-toplevel)"
-    state_path="$(grep -oE 'rep2me-state: [^ ]+' "$claude_md" | head -1 | sed 's/rep2me-state: //')"
+    project_root="$(resolve_project_root)"
+    state_path="$(extract_state_marker_text "$claude_md")"
 
     case "$state_path" in
         "$project_root"/*) fail "state_path unexpectedly under project_root" ;;
         *) pass "state_path correctly detected as outside project_root" ;;
     esac
-
-    local err="❌ P=$state_path 在 $project_root/ 之外，疑似 CLAUDE.md 路径写错。请手动修复 marker 或删除 block 后重跑 /rep2me"
-    echo "$err" | grep -qF "在 $project_root/ 之外" \
-        && pass "error message references 'outside project_root'" \
-        || fail "error message missing 'outside' wording"
-
-    rm -rf "$wrong_proj"
-    cleanup
 }
 
 scenario_8_8_drift_newer_wins() {
     section "8.8 drift unification (newer last_reported_at wins)"
-    SANDBOX="$(mktemp -d "$TEST_TMP/8_8.XXXXXX")"
-    cd "$SANDBOX"
-    git init -q
-    info "sandbox=$SANDBOX"
+    setup_git_sandbox "8_8"
 
-    local project_root canonical legacy
-    project_root="$(git rev-parse --show-toplevel)"
+    local project_root canonical legacy canonical_at legacy_at
+    project_root="$(resolve_project_root)"
     canonical="$project_root/.claude/.rep2me/state.json"
     legacy="$project_root/.rep2me/state.json"
 
     mkdir -p "$(dirname "$canonical")" "$(dirname "$legacy")"
+    write_state_file "$canonical" zh "2026-07-10T08:00:00Z" 3 "old"
+    write_state_file "$legacy" en "2026-07-15T10:00:00Z" 5 "new"
 
-    # canonical is OLDER (smaller last_reported_at)
-    echo '{"language":"zh","last_reported_at":"2026-07-10T08:00:00Z","last_commit_sha":null,"report_count":3,"output_dir":null,"notes":"old"}' > "$canonical"
-    # legacy is NEWER
-    echo '{"language":"en","last_reported_at":"2026-07-15T10:00:00Z","last_commit_sha":null,"report_count":5,"output_dir":null,"notes":"new"}' > "$legacy"
-
-    # §5.3 step 2: compare last_reported_at
-    local canonical_at legacy_at
-    canonical_at="$(grep -oE '"last_reported_at":"[^"]+"' "$canonical" | head -1)"
-    legacy_at="$(grep -oE '"last_reported_at":"[^"]+"' "$legacy" | head -1)"
-
+    canonical_at="$(jget "$canonical" last_reported_at)"
+    legacy_at="$(jget "$legacy" last_reported_at)"
     [[ "$legacy_at" > "$canonical_at" ]] && pass "legacy_at > canonical_at (legacy wins)" \
         || fail "comparison wrong (canonical=$canonical_at, legacy=$legacy_at)"
 
-    # Apply §7: move legacy → canonical (winner = legacy)
-    local tmp="$canonical.tmp.$$"
-    mv "$legacy" "$tmp"
-    mv "$tmp" "$canonical"
-
-    [[ -f "$canonical" ]] && pass "winner now at canonical path" \
-        || fail "winner not at canonical"
+    atomic_move "$legacy" "$canonical"
 
     local lang
-    lang="$(grep -oE '"language":"[^"]+"' "$canonical" | head -1)"
+    lang="$(jget "$canonical" language)"
     [[ "$lang" == '"language":"en"' ]] && pass "winner content preserved" \
         || fail "winner content wrong (got '$lang')"
-
-    cleanup
 }
 
 scenario_8_9_non_git_pwd_fallback() {
@@ -352,59 +294,40 @@ scenario_8_9_non_git_pwd_fallback() {
     cd "$SANDBOX"
     info "sandbox=$SANDBOX"
 
-    # §2 step 1 fails (no git), step 2 fails, step 3 fails (no CLAUDE.md ancestor), step 4 = $PWD
     local project_root
     project_root="$(pwd -P)"
     [[ "$project_root" == "$SANDBOX" ]] && pass "§2 step 4 falls back to PWD" \
         || fail "PWD fallback wrong (got $project_root)"
 
     local state_file="$project_root/.claude/.rep2me/state.json"
-    mkdir -p "$(dirname "$state_file")"
-    echo '{"language":"zh","last_reported_at":"2026-07-15T10:00:00Z","last_commit_sha":null,"report_count":1,"output_dir":null,"notes":"nogit"}' > "$state_file"
-
+    write_state_file "$state_file" zh "2026-07-15T10:00:00Z" 1 "nogit"
     [[ -f "$state_file" ]] && pass "non-git project finds state.json at PWD/.claude/.rep2me/" \
         || fail "non-git state.json not found"
-
-    cleanup
 }
 
 scenario_8_10_vi_touched_legacy_rejected() {
     section "8.10 vi-touched legacy rejected"
-    SANDBOX="$(mktemp -d "$TEST_TMP/8_10.XXXXXX")"
-    cd "$SANDBOX"
-    git init -q
-    info "sandbox=$SANDBOX"
+    setup_git_sandbox "8_10"
 
-    local project_root canonical legacy
-    project_root="$(git rev-parse --show-toplevel)"
+    local project_root canonical legacy canonical_at legacy_at
+    project_root="$(resolve_project_root)"
     canonical="$project_root/.claude/.rep2me/state.json"
     legacy="$project_root/.rep2me/state.json"
 
     mkdir -p "$(dirname "$canonical")" "$(dirname "$legacy")"
-
-    # canonical has newer last_reported_at
-    echo '{"language":"zh","last_reported_at":"2026-07-15T10:00:00Z","last_commit_sha":null,"report_count":3,"output_dir":null,"notes":"canonical"}' > "$canonical"
-    # legacy has older last_reported_at but vi-touched mtime would make mtime newer
-    echo '{"language":"en","last_reported_at":"2026-07-10T08:00:00Z","last_commit_sha":null,"report_count":5,"output_dir":null,"notes":"legacy"}' > "$legacy"
-    # Simulate vi touching mtime
+    write_state_file "$canonical" zh "2026-07-15T10:00:00Z" 3 "canonical"
+    write_state_file "$legacy" en "2026-07-10T08:00:00Z" 5 "legacy"
+    # vi-touch bumps mtime but does not change last_reported_at
     touch "$legacy"
 
-    # §5.3 step 2: compare last_reported_at, not mtime
-    local canonical_at legacy_at
-    canonical_at="$(grep -oE '"last_reported_at":"[^"]+"' "$canonical" | head -1)"
-    legacy_at="$(grep -oE '"last_reported_at":"[^"]+"' "$legacy" | head -1)"
-
+    canonical_at="$(jget "$canonical" last_reported_at)"
+    legacy_at="$(jget "$legacy" last_reported_at)"
     [[ "$canonical_at" > "$legacy_at" ]] && pass "canonical_at > legacy_at (canonical wins despite vi-touch)" \
         || fail "comparison wrong (canonical=$canonical_at, legacy=$legacy_at)"
 
-    # Apply §7: canonical is winner, legacy deleted
     rm -- "$legacy"
-    [[ ! -f "$legacy" ]] && pass "legacy removed (loser)" \
-        || fail "legacy still present"
-    [[ -f "$canonical" ]] && pass "canonical preserved (winner)" \
-        || fail "canonical missing"
-
-    cleanup
+    [[ ! -f "$legacy" && -f "$canonical" ]] && pass "loser removed, winner preserved" \
+        || fail "loser/winner state wrong"
 }
 
 main() {

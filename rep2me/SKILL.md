@@ -44,7 +44,7 @@ Unparseable / ambiguous → list the five categories above and ask the user to p
 
 #### 1b. Read State File
 
-Read the state file at `<cwd>/.claude/.rep2me/state.json` (see [State File Location](#state-file-location)). Extract:
+Read the state file at `<cwd>/.claude/.rep2me/state.json` (see [State File Resolution](#project-root-resolution)). Extract:
 - `language` — output language for all three reports (e.g. `en`, `zh`)
 - `last_reported_at` — ISO timestamp of the previous report
 - `last_commit_sha` — commit SHA covered by the previous report
@@ -72,7 +72,7 @@ If the user wants another language (e.g. `ja`, `ko`, `fr`), accept a free-form a
 - A specific commit SHA (verify with `git log --oneline -1 <sha>`)
 - A specific date (YYYY-MM-DD)
 
-Write both answers to state.json immediately via the bash command in [State File Location](#state-file-location) so the next run doesn't re-ask.
+Write both answers to state.json immediately via the bash command in [State File Resolution](#project-root-resolution) so the next run doesn't re-ask.
 
 #### 1d. Locate the Report Output Directory
 
@@ -163,7 +163,7 @@ If the user's prompt named a specific audience → prefix that section's heading
 
 ### Step 6: Update State
 
-After the report, write the window's cutoff back to state.json (see [State File Location](#state-file-location)):
+After the report, write the window's cutoff back to state.json (see [State File Resolution](#project-root-resolution)):
 
 ```json
 {
@@ -171,6 +171,7 @@ After the report, write the window's cutoff back to state.json (see [State File 
   "last_reported_at": "2026-07-10T20:52:00+08:00",
   "last_commit_sha": "abc1234",
   "report_count": 4,
+  "output_dir": "<resolved by §1d or null>",
   "notes": "one-line summary"
 }
 ```
@@ -305,7 +306,7 @@ Notes:
 
 | Priority | Source | Command | Fallback |
 |---|---|---|---|
-| 1 | Git main repo working tree (worktree-aware) | detect via `--git-common-dir` vs `--git-dir`; if different, `dirname $(git rev-parse --git-common-dir)`; else `git rev-parse --show-toplevel` | → step 2 |
+| 1 | Git main repo working tree (worktree-aware) | see bash block below | → step 2 |
 | 2 | Git superproject (submodule case) | `git rev-parse --show-superproject-working-tree 2>/dev/null` (only if step 1 returned a value AND we're inside that repo) | → step 3 |
 | 3 | Walk up from `$PWD` to nearest `CLAUDE.md` | loop `cd ..` and `test -f CLAUDE.md` | → step 4 |
 | 4 | `$PWD` itself | `pwd -P` (realpath, no symlinks) | — (final fallback) |
@@ -313,9 +314,9 @@ Notes:
 **Step 1 detail (worktree detection):**
 
 ```bash
-GIT_COMMON_DIR="$(git rev-parse --git-common-dir 2>/dev/null)"
+GIT_COMMON_DIR="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"
 if [[ -n "$GIT_COMMON_DIR" ]]; then
-    GIT_DIR="$(git rev-parse --git-dir 2>/dev/null)"
+    GIT_DIR="$(git rev-parse --path-format=absolute --git-dir 2>/dev/null)"
     if [[ "$GIT_DIR" != "$GIT_COMMON_DIR" ]]; then
         # We are in a worktree; project_root = main repo working tree
         PROJECT_ROOT="$(dirname "$GIT_COMMON_DIR")"
@@ -328,14 +329,7 @@ fi
 
 This handles worktrees correctly: without this detection, `git rev-parse --show-toplevel` from a worktree returns the worktree own path (not main), which would silently misplace state in worktrees.
 
-**Key invariants:**
-- This is the **only** place `$PWD` appears in the entire skill. Every other step uses `<project_root>`.
-- `<project_root>` is computed once at run start; all subsequent reads and writes target it.
-- Step 2 only runs if step 1 succeeded (we are in a git repo); it returns the parent project working tree for submodule scenarios.
-- Step 3 handles non-git projects where the user has placed a `CLAUDE.md` somewhere up the tree.
-- Step 4 is the last-resort anchor for non-git projects with no CLAUDE.md anywhere up the tree.
-
-**`<project_root>` is what the skill writes to, never `$PWD`.** When invoked from `/proj/scripts/`, every file (state.json, CLAUDE.md block, MEMORY.md fact) lands under `/proj/`, not `/proj/scripts/`.
+**Invariant**: all reads and writes target `<project_root>`; `$PWD` is consulted only when computing it (Step 4 fallback). `<project_root>` is computed once at run start.
 
 ## State Resolution Chain (Step 1b)
 
@@ -353,7 +347,6 @@ After P is found, validate it (see Edge Cases). If the file is corrupt or missin
 **Cross-cutting parser rules:**
 - If `<project_root>/CLAUDE.md` exists but the `<!-- rep2me:start -->` marker is present without `<!-- rep2me:end -->` (partial write, corruption), treat as "marker absent" → fall through to step 2. Log `⚠️ CLAUDE.md rep2me block corrupted (start without end); ignoring.`. Do **not** rewrite at a partial path.
 - If `MEMORY.md` has multiple lines matching `- [rep2me state path](`, pick the first. Log a warning so the user can clean up duplicates.
-- All bash examples in SKILL.md must quote path variables: `stat -c %Y "$P"`, `mv "$winner" "$canonical_path"`, `rm -- "$loser"`.
 
 ## First-Run Write Logic
 
@@ -363,7 +356,7 @@ Triggered when State Resolution Chain yields no usable P. The skill computes can
 P = <project_root>/.claude/.rep2me/state.json
 ```
 
-Then performs three writes in order. **All three use atomic-rename** (write to `<file>.tmp.$$`, fsync if available, `mv` over original) to prevent partial-write corruption.
+Then performs three writes in order. **All three use atomic-rename** (write to `<file>.tmp.$$`, then `mv` over original) to prevent partial-write corruption.
 
 ### state.json (must succeed; abort otherwise)
 
@@ -448,12 +441,6 @@ Write failure handling: warn `⚠️ MEMORY.md 写入失败（<error>），跨�
 
 **Retry on every run:** Even when §3 resolved P from CLAUDE.md (i.e., not first-run), the skill still attempts the MEMORY.md write idempotently. A transient MEMORY.md failure on run N is repaired on run N+1 if conditions have improved.
 
-### Write order
-
-1. **state.json** (must succeed)
-2. **CLAUDE.md** (warn on failure, do not block)
-3. **MEMORY.md** (warn on failure, do not block)
-
 ### First-run prompts (Step 1c)
 
 Q1 (language) and Q2 (window start) prompts fire **only** when state.json was just freshly written from scratch (no prior state). Specifically:
@@ -484,44 +471,11 @@ Q1 (language) and Q2 (window start) prompts fire **only** when state.json was ju
 
 ### Configuration drift (R1/R2 disagree)
 
-When CLAUDE.md and MEMORY.md point to different paths (P1 vs P2) and at least one of those `state.json` files exists:
-
-1. Collect candidate state.json files. **Exclude:**
-   - `~/.claude/skills/rep2me/state.json` (forbidden by hard rule)
-   - Any candidate whose JSON fails to parse or lacks `last_reported_at` + `report_count` + `language`
-2. Compare each candidate parsed `last_reported_at` field (ISO8601 string compare; tie-break by mtime). Pick the **winner** as the candidate with the newest `last_reported_at`.
-   - **Tie-break**: prefer candidate already at `<project_root>/.claude/.rep2me/state.json`; else prefer candidate matching CLAUDE.md path; else prefer MEMORY.md path; final tie → prefer shorter path.
-3. **Unify all three** (CLAUDE.md block, MEMORY.md fact, physical state.json) to the winner.
-4. If winner is not already at `<project_root>/.claude/.rep2me/state.json`, atomic-move it there (`mv "$winner.tmp" "$canonical"`); delete losers via `rm -- "$loser"`.
-
-**Worktree cross-checkout note:** drift-induced moves may relocate state across a worktree boundary (e.g., from a worktree dir to main repo). This is consistent with §2 stated trade-off (state always lives in main repo) and is expected behavior.
-
-**Why `last_reported_at` and not file mtime:** Mtime can be bumped by `vi` or `touch` without changing actual state content. `last_reported_at` is set by the skill at write time and reflects the genuine "most recent report" semantic.
-
-### Write failure tolerance
-
-| Source | Behavior |
-|---|---|
-| state.json write fails | Abort with §4 message |
-| CLAUDE.md write fails | Warn (§4 message). Continue. |
-| MEMORY.md write fails | Warn (§4 message). Continue. |
-| Migration `mv` fails | Warn: `⚠️ state.json 从 <old> 迁移到 <canonical> 失败：<error>. 仍按旧路径运行`. Continue. |
-| Migration `rm --` of loser fails | Warn: `⚠️ 旧 state.json <loser> 删除失败：<error>. 下次 /rep2me 会再次检测到漂移`. Continue. |
-
-### Concurrent runs
-
-Document in user-facing error / Tips: "不要在同一个项目的两个 Claude Code session 中同时跑 /rep2me. 会话 A 和 B 的状态会以 last-writer-wins 互相覆盖."
-
-Even with this warning, all writes use atomic-rename so partial corruption cannot occur. Last-writer-wins overwrite of the *whole file* is the documented failure mode.
+When CLAUDE.md and MEMORY.md point to different paths, run §7 Migration. The winner is the candidate with the newest `last_reported_at` (vi/touch cannot fake this); tie-break by source trust: canonical disk > CLAUDE.md > MEMORY.md > legacy paths.
 
 ### User-initiated uninstall
 
-| Action | Effect on next run |
-|---|---|
-| Delete CLAUDE.md `rep2me:start … rep2me:end` block | Next `/rep2me` resolves via step 2 → step 3 → bootstrap |
-| Delete MEMORY.md `- [rep2me state path](...)` line | Same as above |
-| `rm -rf <project_root>/.claude/.rep2me/` | state.json gone → first-run flow if CLAUDE.md / MEMORY.md also gone, else bootstrap via markers |
-| Delete all three | Clean first-run state |
+If the user manually deletes any of the three state anchors, the next `/rep2me` re-bootstraps via §3 fallback chain.
 
 ## Migration (one-time)
 
@@ -565,6 +519,9 @@ Report line on successful migration: `🔧 Migrated state.json from <old_path> t
 
 
 ## Tips
+
+- **Concurrent runs**: do not run `/rep2me` in two Claude Code sessions against the same project simultaneously — last-writer-wins will overwrite one session's `last_reported_at`. Atomic-rename prevents partial corruption but not overwrite.
+
 
 1. **All three always present**: user says "write one for the boss" → still output all three, mark the boss version with `>>>`.
 2. **Table first, sections after**: summary table lets the user compare all three audiences in 5 seconds.
