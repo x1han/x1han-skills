@@ -434,6 +434,68 @@ Q1 (language) and Q2 (window start) prompts fire **only** when state.json was ju
 - §3 resolved P but file was corrupt (bad JSON / missing required fields) → Q1 + Q2 do NOT re-fire; state.json is rebuilt from existing valid fields where possible, or aborted if too broken
 - Migration moved a valid existing state.json to canonical path → Q1 + Q2 do NOT re-fire; the existing `language` and `last_reported_at` are preserved
 
+## Edge Cases
+
+### Path stale
+
+| Condition | Pre-check | Action |
+|---|---|---|
+| P parent dir exists, no `state.json` | Validate P is under `<project_root>/` | Re-init at P (write state.json via §4, then CLAUDE.md + MEMORY.md) |
+| P parent dir exists, no `state.json` | P is NOT under `<project_root>/` (user typo or wrong project) | Abort: `❌ P=<P> 在 <project_root>/ 之外，疑似 CLAUDE.md 路径写错。请手动修复 marker 或删除 block 后重跑 /rep2me` |
+| P parent dir does not exist | — | Abort: `❌ 路径 P 失效（父目录缺失），可能项目被移动。请删除 CLAUDE.md 的 rep2me block 和 MEMORY.md 的 rep2me state path 行后重跑 /rep2me 重新初始化` |
+| `output_dir` recorded in state.json does not exist | — | Reset `output_dir` to null; re-run Step 1d scan |
+
+### state.json corruption
+
+| Condition | Action |
+|---|---|
+| File exists, not valid JSON | Abort: `❌ P 处 state.json 损坏：<error>。请备份后 rm 后重跑 /rep2me 重新初始化` |
+| Valid JSON, missing `last_reported_at` / `report_count` | Abort: `❌ state.json 字段缺失 X，需手动处理` (do not auto-fill) |
+| Valid JSON, all required fields present | Proceed normally |
+| Valid JSON, optional `output_dir` missing | Set `output_dir` to null; Step 1d will re-scan |
+
+### Configuration drift (R1/R2 disagree)
+
+When CLAUDE.md and MEMORY.md point to different paths (P1 vs P2) and at least one of those `state.json` files exists:
+
+1. Collect candidate state.json files. **Exclude:**
+   - `~/.claude/skills/rep2me/state.json` (forbidden by hard rule)
+   - Any candidate whose JSON fails to parse or lacks `last_reported_at` + `report_count` + `language`
+2. Compare each candidate parsed `last_reported_at` field (ISO8601 string compare; tie-break by mtime). Pick the **winner** as the candidate with the newest `last_reported_at`.
+   - **Tie-break**: prefer candidate already at `<project_root>/.claude/.rep2me/state.json`; else prefer candidate matching CLAUDE.md path; else prefer MEMORY.md path; final tie → prefer shorter path.
+3. **Unify all three** (CLAUDE.md block, MEMORY.md fact, physical state.json) to the winner.
+4. If winner is not already at `<project_root>/.claude/.rep2me/state.json`, atomic-move it there (`mv "$winner.tmp" "$canonical"`); delete losers via `rm -- "$loser"`.
+
+**Worktree cross-checkout note:** drift-induced moves may relocate state across a worktree boundary (e.g., from a worktree dir to main repo). This is consistent with §2 stated trade-off (state always lives in main repo) and is expected behavior.
+
+**Why `last_reported_at` and not file mtime:** Mtime can be bumped by `vi` or `touch` without changing actual state content. `last_reported_at` is set by the skill at write time and reflects the genuine "most recent report" semantic.
+
+### Write failure tolerance
+
+| Source | Behavior |
+|---|---|
+| state.json write fails | Abort with §4 message |
+| CLAUDE.md write fails | Warn (§4 message). Continue. |
+| MEMORY.md write fails | Warn (§4 message). Continue. |
+| Migration `mv` fails | Warn: `⚠️ state.json 从 <old> 迁移到 <canonical> 失败：<error>. 仍按旧路径运行`. Continue. |
+| Migration `rm --` of loser fails | Warn: `⚠️ 旧 state.json <loser> 删除失败：<error>. 下次 /rep2me 会再次检测到漂移`. Continue. |
+
+### Concurrent runs
+
+Document in user-facing error / Tips: "不要在同一个项目的两个 Claude Code session 中同时跑 /rep2me. 会话 A 和 B 的状态会以 last-writer-wins 互相覆盖."
+
+Even with this warning, all writes use atomic-rename so partial corruption cannot occur. Last-writer-wins overwrite of the *whole file* is the documented failure mode.
+
+### User-initiated uninstall
+
+| Action | Effect on next run |
+|---|---|
+| Delete CLAUDE.md `rep2me:start … rep2me:end` block | Next `/rep2me` resolves via step 2 → step 3 → bootstrap |
+| Delete MEMORY.md `- [rep2me state path](...)` line | Same as above |
+| `rm -rf <project_root>/.claude/.rep2me/` | state.json gone → first-run flow if CLAUDE.md / MEMORY.md also gone, else bootstrap via markers |
+| Delete all three | Clean first-run state |
+
+
 
 
 ## Tips
