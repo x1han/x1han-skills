@@ -350,15 +350,17 @@ After P is found, validate it (see Edge Cases). If the file is corrupt or missin
 
 ## First-Run Write Logic
 
+> ⚠️ **You MUST complete all three writes below.** Writing only `state.json` is insufficient — without the CLAUDE.md marker, the next run cannot resolve the state path and falls back to re-initialization. Without the MEMORY.md fact, cross-machine recovery is lost. **Do not stop after writing state.json.**
+
 Triggered when State Resolution Chain yields no usable P. The skill computes canonical path:
 
 ```
 P = <project_root>/.claude/.rep2me/state.json
 ```
 
-Then performs three writes in order. **All three use atomic-rename** (write to `<file>.tmp.$$`, then `mv` over original) to prevent partial-write corruption.
+Three writes follow. Each uses atomic-rename (write to `<file>.tmp.$$`, then `mv` over original). Do NOT skip any of them. After all three, run the verification in §4.4.
 
-### state.json (must succeed; abort otherwise)
+### 4.1 state.json (must succeed; abort otherwise)
 
 ```bash
 mkdir -p "$(dirname "$P")"
@@ -372,17 +374,17 @@ EOF
 mv "$TMP" "$P"
 ```
 
-If the `mv` fails (disk full, permission denied), output:
+If the `mv` fails, output and exit:
 
 ```
 ❌ state.json 写入失败（<stderr>）。请确认 <dirname P>/ 目录可写后重试。CLAUDE.md / MEMORY.md 未写入。
 ```
 
-Then exit the run. CLAUDE.md / MEMORY.md must not be written if state.json failed — they would point at a non-existent file.
+CLAUDE.md / MEMORY.md must not be written if state.json failed.
 
-### CLAUDE.md block (warn on failure, do not block)
+### 4.2 CLAUDE.md block (must attempt; warn if fails)
 
-A three-line HTML-comment block, inserted via the `Edit` tool (not heredoc append — `Edit` is atomic):
+A three-line HTML-comment block at `<project_root>/CLAUDE.md`:
 
 ```markdown
 <!-- rep2me:start -->
@@ -390,26 +392,52 @@ A three-line HTML-comment block, inserted via the `Edit` tool (not heredoc appen
 <!-- rep2me:end -->
 ```
 
-| Current state of `<project_root>/CLAUDE.md` | Action |
+**Concrete bash** (use the `Bash` tool with this heredoc):
+
+```bash
+CLAUDE_MD="<project_root>/CLAUDE_md"
+BLOCK="<!-- rep2me:start -->
+<!-- rep2me-state: $P -->
+<!-- rep2me:end -->"
+
+if [[ ! -f "$CLAUDE_MD" ]]; then
+    # File does not exist: create with only the block
+    printf '%s\n' "$BLOCK" > "$CLAUDE_MD"
+elif ! grep -q '<!-- rep2me:start -->' "$CLAUDE_MD"; then
+    # No existing block: append (preserves prior content)
+    printf '\n%s\n' "$BLOCK" >> "$CLAUDE_MD"
+elif grep -qF "<!-- rep2me-state: $P -->" "$CLAUDE_MD"; then
+    # Idempotent: exact path already present, no-op
+    :
+else
+    # Replace content between markers with new path (single pair assumed)
+    TMP="$CLAUDE_MD.tmp.$$"
+    awk -v new_path="$P" '
+        /<!-- rep2me:start -->/ {print; in_block=1; next}
+        /<!-- rep2me:end -->/   {print "<!-- rep2me-state: " new_path " -->"; in_block=0; print; next}
+        in_block==1 {next}
+        {print}
+    ' "$CLAUDE_MD" > "$TMP" && mv "$TMP" "$CLAUDE_MD"
+fi
+```
+
+If the `Write`/`Bash` invocation fails (permission denied, disk full): output `⚠️ CLAUDE.md 写入失败（<error>），下次 /rep2me 可能需要重新初始化` and continue.
+
+Edge cases:
+
+| Current state | Behavior |
 |---|---|
-| File does not exist | Create file containing only this 3-line block |
-| File exists, no `rep2me:start` block | Append block at end (preserves prior content) |
-| File exists with exactly one `rep2me:start` … `rep2me:end` pair, path equals P | No-op (idempotent) |
-| File exists with one pair, path differs from P | Replace content between markers with new path |
-| File exists with zero pairs (corrupted partial) | Log warning; append a fresh pair at end |
-| File exists with ≥2 pairs | Log `⚠️ Multiple rep2me blocks in CLAUDE.md; keeping first`; replace only first pair; tell user to remove duplicates |
+| File does not exist | Create with block only |
+| File exists, no `rep2me:start` block | Append block at end |
+| File exists, block with same path | No-op (idempotent) |
+| File exists, block with different path | Replace path inside block |
+| File exists, ≥2 blocks | Log `⚠️ Multiple rep2me blocks in CLAUDE.md; keeping first`; update first; tell user to remove duplicates |
 
-Write failure handling: warn `⚠️ CLAUDE.md 写入失败（<error>），下次 /rep2me 可能需要重新初始化`. Continue.
+### 4.3 MEMORY.md fact (must attempt; warn if fails)
 
-### MEMORY.md fact (warn on failure, do not block)
+The Claude Code session exposes its project memory directory via the standard memory interface (the `Read`/`Write`/`Edit` tools targeting `MEMORY.md` resolve to the correct `~/.claude/projects/<hash>/memory/` automatically). Two writes:
 
-**Path discovery:** The skill locates its current project `MEMORY.md` by enumerating `~/.claude/projects/*/memory/MEMORY.md` and matching the active session project hash.
-
-**Why a one-line markdown index, not a `[[wikilink]]`:** Claude Code does not have a `[[wikilink]]` convention. The user existing memory format is regular markdown links, e.g. `[RTK-first workflow](feedback_rtk_first_workflow.md)`. The fact we append follows the same shape.
-
-**Write mechanism:** Use the `Edit` tool. Two files to write:
-
-(a) `~/.claude/projects/<hash>/memory/rep2me-state-path.md` — the fact file:
+(a) **Fact file** `rep2me-state-path.md` — create with the `Write` tool:
 
 ```markdown
 ---
@@ -419,27 +447,77 @@ metadata:
   type: project
 ---
 
-/abs/path/to/state.json
+<P absolute path>
 ```
 
-(b) `~/.claude/projects/<hash>/memory/MEMORY.md` — the index line. Edit rule:
+If the file already exists with the same content, no-op. If it exists with a different path, overwrite.
+
+(b) **Index line in MEMORY.md** — append or replace using the `Edit` tool. Edit rule:
 
 ```
-- Find:    any line beginning with `- [rep2me state path](`
-- Replace: replace that entire line with `- [rep2me state path](rep2me-state-path.md) — /abs/path/to/state.json`
-- Else:    if no such line exists, append at end of MEMORY.md
+- old_string: a line beginning with `- [rep2me state path](` (any such line)
+- new_string: `- [rep2me state path](rep2me-state-path.md) — <P>`
+- If old_string not found: append at end of MEMORY.md (one-line append)
 ```
 
-| Current state of MEMORY.md | Action |
+Edge cases:
+
+| Current state | Behavior |
 |---|---|
-| No `- [rep2me state path](` line | Append a new index line at end |
-| One such line, path equals P | No-op (idempotent) |
-| One such line, path differs | Edit: replace the line path portion |
-| Multiple such lines | Edit: replace the first; log `⚠️ Multiple rep2me index lines in MEMORY.md; please remove duplicates` |
+| MEMORY.md has no `rep2me state path` line | Append the index line |
+| MEMORY.md has one line, path = P | No-op |
+| MEMORY.md has one line, path ≠ P | Edit: replace the path portion |
+| MEMORY.md has multiple lines | Edit: replace the first; log `⚠️ Multiple rep2me index lines in MEMORY.md; please remove duplicates` |
 
-Write failure handling: warn `⚠️ MEMORY.md 写入失败（<error>），跨机器恢复能力受限`. Continue.
+If the `Write`/`Edit` fails: output `⚠️ MEMORY.md 写入失败（<error>），跨机器恢复能力受限` and continue.
 
-**Retry on every run:** Even when §3 resolved P from CLAUDE.md (i.e., not first-run), the skill still attempts the MEMORY.md write idempotently. A transient MEMORY.md failure on run N is repaired on run N+1 if conditions have improved.
+**Retry on every run:** Even when §3 resolved P from CLAUDE.md (not first-run), still attempt the MEMORY.md write idempotently. A transient failure on run N is repaired on run N+1.
+
+### 4.4 Post-write verification
+
+After all three writes complete, verify each one landed. If verification fails, the skill must NOT proceed to report generation:
+
+```bash
+ok=true
+
+# 4.4a: state.json exists and is valid JSON
+if [[ ! -s "$P" ]] || ! jq -e . "$P" >/dev/null 2>&1; then
+    echo "❌ state.json missing or invalid: $P"
+    ok=false
+fi
+
+# 4.4b: CLAUDE.md block points to the canonical state path
+CLAUDE_MD="<project_root>/CLAUDE.md"
+if ! grep -qF "<!-- rep2me-state: $P -->" "$CLAUDE_MD" 2>/dev/null; then
+    echo "⚠️ CLAUDE.md missing rep2me-state block pointing to $P"
+    ok=false
+fi
+
+# 4.4c: MEMORY.md index line present (only required on first run)
+if [[ -n "${first_run:-}" ]]; then
+    if ! grep -qF "rep2me state path](rep2me-state-path.md) — $P" ~/.claude/memory/MEMORY.md 2>/dev/null        && ! grep -qrF "rep2me state path](rep2me-state-path.md) — $P" ~/.claude/projects/*/memory/MEMORY.md 2>/dev/null; then
+        echo "⚠️ MEMORY.md missing rep2me state path index line"
+        ok=false
+    fi
+fi
+
+# 4.4d: if any check failed, attempt repair
+if [[ "$ok" != "true" ]]; then
+    echo "🔧 Attempting repair: re-running writes that did not land..."
+    # Re-run §4.2 CLAUDE.md block write (idempotent — won't duplicate)
+    # Re-run §4.3 MEMORY.md fact write (idempotent — Edit replace)
+    # If still fails after repair: ABORT, do not generate the report
+fi
+```
+
+If post-write verification still fails after the repair attempt, **abort the run** with:
+
+```
+❌ rep2me state configuration incomplete. state.json written to <P>, but
+CLAUDE.md marker and/or MEMORY.md index could not be created. Run `ls -la <project_root>/CLAUDE.md ~/.claude/memory/MEMORY.md` to diagnose, fix manually, then re-run /rep2me.
+```
+
+A successful state configuration (all three writes verified) is required before report generation proceeds.
 
 ### First-run prompts (Step 1c)
 
