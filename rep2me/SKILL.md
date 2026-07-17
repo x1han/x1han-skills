@@ -76,11 +76,13 @@ Write both answers to state.json immediately via the bash command in [State File
 
 #### 1d. Locate the Report Output Directory
 
-When `state.json.output_dir` is unset, scan the project for previously-written reports. The scan is bounded and skips common noise dirs:
+When `state.json.output_dir` is unset, scan the project for previously-written reports. Default location is `<project_root>/.claude/.rep2me/reports/` (created on first run if missing). The scan is bounded and skips common noise dirs (but NOT `.claude/.rep2me/reports`, which is the canonical location):
 
 ```bash
 find "<project_root>" -maxdepth 5 \( \
-    -path "*/node_modules" -o -path "*/.git" -o -path "*/.claude/.rep2me" \
+    -path "*/node_modules" -o -path "*/.git" \
+    -o -path "*/.claude/.rep2me/state.json" \
+    -o -path "*/.claude/.rep2me/notes" \
     -o -path "*/venv" -o -path "*/.venv" \
     -o -path "*/__pycache__" -o -path "*/build" -o -path "*/dist" \
   \) -prune -o -type f \( \
@@ -94,7 +96,7 @@ Note: scans from `<project_root>` (per §2), not `$PWD`, so subdir invocation st
 
 | Match | Action |
 |---|---|
-| 0 dirs | Default to `./reports/` and tell the user once: "Saving future reports to `./reports/`. Move them with `state.json.output_dir`." |
+| 0 dirs | Default to `<project_root>/.claude/.rep2me/reports/` (create it) and tell the user once: "Saving future reports to `<project_root>/.claude/.rep2me/reports/`. Move them with `state.json.output_dir`." |
 | 1 dir | Use it. Persist as `state.json.output_dir`. |
 | 2+ dirs | **Do NOT pick silently.** Show the list with last-modified timestamps; ask the user to pick one or consolidate. Persist the choice. |
 
