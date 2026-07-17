@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Replace rep2me's `<cwd>/.claude/.rep2me/state.json` path rule with a deterministic project-root + state-resolution chain, eliminating "找不到 state.json" / "去其他文件夹找" failures. Document the change in SKILL.md, mark other agents as unsupported in README.md, and add 10 acceptance-criteria test scenarios.
+**Goal:** Replace rep2me's `<cwd>/.claude/.rep2me/state.json` path rule with a deterministic project-root + state-resolution chain, eliminating "state.json not found" / "searching wrong folder" failures. Document the change in SKILL.md, mark other agents as unsupported in README.md, and add 10 acceptance-criteria test scenarios.
 
 **Architecture:** Pure documentation rewrite. SKILL.md gets five new sections (Project Root Resolution, Resolution Chain, First-Run Write Logic, Edge Cases, Migration). A bash test harness at `rep2me/tests/rep2me-state-resolution.sh` verifies each acceptance scenario by executing the bash examples from the spec against scratch directories. Source repo at `/datf/hanxi/software/agent_skills/` is the source of truth; `install.sh` syncs to local install at the end.
 
@@ -389,7 +389,7 @@ mv "$TMP" "$P"
 If the `mv` fails (disk full, permission denied), output:
 
 ```
-❌ state.json 写入失败（<stderr>）。请确认 <dirname P>/ 目录可写后重试。CLAUDE.md / MEMORY.md 未写入。
+❌ state.json write failed (<stderr>). Confirm <dirname P>/ is writable, then retry. CLAUDE.md / MEMORY.md were not written.
 ```
 
 Then exit the run. CLAUDE.md / MEMORY.md must not be written if state.json failed — they would point at a non-existent file.
@@ -413,7 +413,7 @@ A three-line HTML-comment block, inserted via the `Edit` tool (not heredoc appen
 | File exists with zero pairs (corrupted partial) | Log warning; append a fresh pair at end |
 | File exists with ≥2 pairs | Log `⚠️ Multiple rep2me blocks in CLAUDE.md; keeping first`; replace only first pair; tell user to remove duplicates |
 
-Write failure handling: warn `⚠️ CLAUDE.md 写入失败（<error>），下次 /rep2me 可能需要重新初始化`. Continue.
+Write failure handling: warn `⚠️ CLAUDE.md write failed (<error>); next /rep2me may need to re-initialize`. Continue.
 
 ### MEMORY.md fact (warn on failure, do not block)
 
@@ -451,7 +451,7 @@ metadata:
 | One such line, path differs | Edit: replace the line's path portion |
 | Multiple such lines | Edit: replace the first; log `⚠️ Multiple rep2me index lines in MEMORY.md; please remove duplicates` |
 
-Write failure handling: warn `⚠️ MEMORY.md 写入失败（<error>），跨机器恢复能力受限`. Continue.
+Write failure handling: warn `⚠️ MEMORY.md write failed (<error>); cross-machine recovery is limited`. Continue.
 
 **Retry on every run:** Even when §3 resolved P from CLAUDE.md (i.e., not first-run), the skill still attempts the MEMORY.md write idempotently. A transient MEMORY.md failure on run N is repaired on run N+1 if conditions have improved.
 
@@ -554,16 +554,16 @@ After the §4 content (ending with `Migration moved a valid existing state.json 
 | Condition | Pre-check | Action |
 |---|---|---|
 | P's parent dir exists, no `state.json` | Validate P is under `<project_root>/` | Re-init at P (write state.json via §4.1, then CLAUDE.md + MEMORY.md) |
-| P's parent dir exists, no `state.json` | P is NOT under `<project_root>/` (user typo or wrong project) | Abort: `❌ P=<P> 在 <project_root>/ 之外，疑似 CLAUDE.md 路径写错。请手动修复 marker 或删除 block 后重跑 /rep2me` |
-| P's parent dir does not exist | — | Abort: `❌ 路径 P 失效（父目录缺失），可能项目被移动。请删除 CLAUDE.md 的 rep2me block 和 MEMORY.md 的 rep2me state path 行后重跑 /rep2me 重新初始化` |
+| P's parent dir exists, no `state.json` | P is NOT under `<project_root>/` (user typo or wrong project) | Abort: `❌ P=<P> is outside <project_root>/; the CLAUDE.md marker likely has a wrong path. Manually repair the marker or delete the block, then re-run /rep2me` |
+| P's parent dir does not exist | — | Abort: `❌ Path P is invalid (parent directory missing); the project may have been moved. Delete the rep2me block in CLAUDE.md and the rep2me state path line in MEMORY.md, then re-run /rep2me to re-initialize` |
 | `output_dir` recorded in state.json does not exist | — | Reset `output_dir` to null; re-run Step 1d scan |
 
 ### state.json corruption
 
 | Condition | Action |
 |---|---|
-| File exists, not valid JSON | Abort: `❌ P 处 state.json 损坏：<error>。请备份后 rm 后重跑 /rep2me 重新初始化` |
-| Valid JSON, missing `last_reported_at` / `report_count` | Abort: `❌ state.json 字段缺失 X，需手动处理` (do not auto-fill) |
+| File exists, not valid JSON | Abort: `❌ state.json at P is corrupt: <error>. Back it up, then rm it and re-run /rep2me to re-initialize` |
+| Valid JSON, missing `last_reported_at` / `report_count` | Abort: `❌ state.json is missing field X; manual handling required` (do not auto-fill) |
 | Valid JSON, all required fields present | Proceed normally |
 | Valid JSON, optional `output_dir` missing | Set `output_dir` to null; Step 1d will re-scan |
 
@@ -590,12 +590,12 @@ When CLAUDE.md and MEMORY.md point to different paths (P1 vs P2) and at least on
 | state.json write fails | Abort with §4.1 message |
 | CLAUDE.md write fails | Warn (§4.2 message). Continue. |
 | MEMORY.md write fails | Warn (§4.3 message). Continue. |
-| Migration `mv` fails | Warn: `⚠️ state.json 从 <old> 迁移到 <canonical> 失败：<error>. 仍按旧路径运行`. Continue. |
-| Migration `rm --` of loser fails | Warn: `⚠️ 旧 state.json <loser> 删除失败：<error>. 下次 /rep2me 会再次检测到漂移`. Continue. |
+| Migration `mv` fails | Warn: `⚠️ state.json migration from <old> to <canonical> failed: <error>. Continuing on the old path`. Continue. |
+| Migration `rm --` of loser fails | Warn: `⚠️ Failed to delete old state.json <loser>: <error>. Next /rep2me will detect drift again`. Continue. |
 
 ### Concurrent runs
 
-Document in user-facing error / Tips: "不要在同一个项目的两个 Claude Code session 中同时跑 /rep2me. 会话 A 和 B 的状态会以 last-writer-wins 互相覆盖."
+Document in user-facing error / Tips: "Do not run /rep2me in two Claude Code sessions for the same project simultaneously. The state of sessions A and B will overwrite each other in last-writer-wins fashion."
 
 Even with this warning, all writes use atomic-rename so partial corruption cannot occur. Last-writer-wins overwrite of the *whole file* is the documented failure mode.
 
@@ -637,11 +637,11 @@ EOF
 
     if [[ ! -d "$parent" ]]; then
         # Simulate the skill's error message
-        local err="❌ 路径 $state_path 失效（父目录缺失），可能项目被移动。请删除 CLAUDE.md 的 rep2me block 和 MEMORY.md 的 rep2me state path 行后重跑 /rep2me 重新初始化"
-        echo "$err" | grep -q "父目录缺失" \
-            && pass "error message references '父目录缺失'" \
-            || fail "error message missing '父目录缺失'"
-        echo "$err" | grep -q "请删除 CLAUDE.md" \
+        local err="❌ Path $state_path is invalid (parent directory missing); the project may have been moved. Delete the rep2me block in CLAUDE.md and the rep2me state path line in MEMORY.md, then re-run /rep2me to re-initialize"
+        echo "$err" | grep -q "parent directory missing" \
+            && pass "error message references 'parent directory missing'" \
+            || fail "error message missing 'parent directory missing'"
+        echo "$err" | grep -q "Delete the rep2me block in CLAUDE.md" \
             && pass "error message tells user how to recover" \
             || fail "error message missing recovery steps"
     else
@@ -682,8 +682,8 @@ EOF
         *) pass "state_path correctly detected as outside project_root" ;;
     esac
 
-    local err="❌ P=$state_path 在 $project_root/ 之外，疑似 CLAUDE.md 路径写错。请手动修复 marker 或删除 block 后重跑 /rep2me"
-    echo "$err" | grep -qF "在 $project_root/ 之外" \
+    local err="❌ P=$state_path is outside $project_root/; the CLAUDE.md marker likely has a wrong path. Manually repair the marker or delete the block, then re-run /rep2me"
+    echo "$err" | grep -qF "is outside $project_root/" \
         && pass "error message references 'outside project_root'" \
         || fail "error message missing 'outside' wording"
 
@@ -1257,7 +1257,7 @@ git log --oneline -5
 
 - [ ] **Step 5: Push to remote (user's action)**
 
-Per user's stated intent: "改完了这次我会push." Run:
+Per user's stated intent: "Once the edits are done I will push this time." Run:
 
 ```bash
 cd /datf/hanxi/software/agent_skills

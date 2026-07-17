@@ -2,7 +2,7 @@
 
 > **For agentic workers:** This is a Claude Code skill (`rep2me`) redesign that replaces the current `<cwd>/.claude/.rep2me/state.json` path rule with a deterministic project-root resolution + three-source state path resolution chain. The change is scoped to state-location/lifecycle logic in SKILL.md + a small README.md touch-up; report templates and other behavior are untouched. **Claude Code only** in this version (other agents listed in README are marked unsupported — see §8.2).
 
-**Goal:** Eliminate the recurring "找不到 state.json" and "去其他文件夹找" failures by making the state path absolute and recorded in two project-scoped locations on first run. Subsequent runs resolve the path by reading those markers first, falling back to git-toplevel only as a bootstrap step.
+**Goal:** Eliminate the recurring "state.json not found" and "searching wrong folder" failures by making the state path absolute and recorded in two project-scoped locations on first run. Subsequent runs resolve the path by reading those markers first, falling back to git-toplevel only as a bootstrap step.
 
 **Non-goals:** Report templates (BOSS / Project Manager / Coding Leader); install.sh; new CLI tool; weakening the existing "no `<skill_dir>` fallback" rule.
 
@@ -20,7 +20,7 @@ The current SKILL.md (commit `ca568ea`, locally-installed extended version) decl
 2. **Session PWD drift** — different sessions launched from different working directories place state at different paths for the same project.
 3. **Step 1d scan pollution** — the output-directory scan finds existing report files in unrelated folders; the agent has been observed associating state with those folders.
 
-The user reported this in production: "上次的commit我规定了，/rep2me先找最近文件夹的 .rep2me/state.json，但是还是经常出现找不到的情况，以及去其他文件夹找的情况."
+The user reported this in production: "My last commit specified that /rep2me first looks for .rep2me/state.json in the nearest folder, but it still often fails to find it, or looks in other folders."
 
 The user's proposed fix: on first run, write the state's **absolute path** into both the project's `CLAUDE.md` and project memory (`MEMORY.md`), so subsequent runs read the path from those documents instead of searching.
 
@@ -53,7 +53,7 @@ if [[ -n "$GIT_COMMON_DIR" ]]; then
 fi
 ```
 
-This handles the user's stated requirement: "worktree 也按 git toplevel 走（让用户自己意识到在 worktree 里跑会写到主仓库）". Without this detection, `git rev-parse --show-toplevel` from a worktree returns the worktree's own path (not main's), which would silently misplace state in worktrees.
+This handles the user's stated requirement: "worktrees should also follow git toplevel (let the user realize themselves that running in a worktree will write to the main repo)". Without this detection, `git rev-parse --show-toplevel` from a worktree returns the worktree's own path (not main's), which would silently misplace state in worktrees.
 
 **Key invariants:**
 - This is the **only** place `$PWD` appears in the entire spec. Every other step uses `<project_root>`.
@@ -113,7 +113,7 @@ mv "$TMP" "$P"
 If the `mv` fails (disk full, permission denied), output:
 
 ```
-❌ state.json 写入失败（<stderr>）。请确认 <dirname P>/ 目录可写后重试。CLAUDE.md / MEMORY.md 未写入。
+❌ state.json write failed (<stderr>). Confirm <dirname P>/ is writable, then retry. CLAUDE.md / MEMORY.md were not written.
 ```
 
 Then exit the run. CLAUDE.md / MEMORY.md must not be written if state.json failed — they would point at a non-existent file.
@@ -137,7 +137,7 @@ A three-line HTML-comment block, inserted via the `Edit` tool (not heredoc appen
 | File exists with zero pairs (corrupted partial) | Log warning; append a fresh pair at end |
 | File exists with ≥2 pairs | Log `⚠️ Multiple rep2me blocks in CLAUDE.md; keeping first`; replace only first pair; tell user to remove duplicates |
 
-Write failure handling: warn `⚠️ CLAUDE.md 写入失败（<error>），下次 /rep2me 可能需要重新初始化`. Continue.
+Write failure handling: warn `⚠️ CLAUDE.md write failed (<error>); next /rep2me may need to re-initialize`. Continue.
 
 ### 4.3 MEMORY.md fact (warn on failure, do not block)
 
@@ -175,7 +175,7 @@ metadata:
 | One such line, path differs | Edit: replace the line's path portion |
 | Multiple such lines | Edit: replace the first; log `⚠️ Multiple rep2me index lines in MEMORY.md; please remove duplicates` |
 
-Write failure handling: warn `⚠️ MEMORY.md 写入失败（<error>），跨机器恢复能力受限`. Continue.
+Write failure handling: warn `⚠️ MEMORY.md write failed (<error>); cross-machine recovery is limited`. Continue.
 
 **Retry on every run (M4):** Even when §3 resolved P from CLAUDE.md (i.e., not first-run), the agent still attempts the MEMORY.md write idempotently. A transient MEMORY.md failure on run N is repaired on run N+1 if conditions have improved. This costs one Edit per run (idempotent no-op when already correct).
 
@@ -204,16 +204,16 @@ Q1 (language) and Q2 (window start) prompts fire **only** when state.json was ju
 | Condition | Pre-check | Action |
 |---|---|---|
 | P's parent dir exists, no `state.json` | Validate P is under `<project_root>/` | Re-init at P (write state.json via §4.1, then CLAUDE.md + MEMORY.md) |
-| P's parent dir exists, no `state.json` | P is NOT under `<project_root>/` (user typo or wrong project) | Abort: `❌ P=<P> 在 <project_root>/ 之外，疑似 CLAUDE.md 路径写错。请手动修复 marker 或删除 block 后重跑 /rep2me` |
-| P's parent dir does not exist | — | Abort: `❌ 路径 P 失效（父目录缺失），可能项目被移动。请删除 CLAUDE.md 的 rep2me block 和 MEMORY.md 的 rep2me state path 行后重跑 /rep2me 重新初始化` |
+| P's parent dir exists, no `state.json` | P is NOT under `<project_root>/` (user typo or wrong project) | Abort: `❌ P=<P> is outside <project_root>/; the CLAUDE.md marker likely has a wrong path. Manually repair the marker or delete the block, then re-run /rep2me` |
+| P's parent dir does not exist | — | Abort: `❌ Path P is invalid (parent directory missing); the project may have been moved. Delete the rep2me block in CLAUDE.md and the rep2me state path line in MEMORY.md, then re-run /rep2me to re-initialize` |
 | `output_dir` recorded in state.json does not exist | — | Reset `output_dir` to null; re-run Step 1d scan |
 
 ### 5.2 state.json corruption
 
 | Condition | Action |
 |---|---|
-| File exists, not valid JSON | Abort: `❌ P 处 state.json 损坏：<error>。请备份后 rm 后重跑 /rep2me 重新初始化` |
-| Valid JSON, missing `last_reported_at` / `report_count` | Abort: `❌ state.json 字段缺失 X，需手动处理` (do not auto-fill) |
+| File exists, not valid JSON | Abort: `❌ state.json at P is corrupt: <error>. Back it up, then rm it and re-run /rep2me to re-initialize` |
+| Valid JSON, missing `last_reported_at` / `report_count` | Abort: `❌ state.json is missing field X; manual handling required` (do not auto-fill) |
 | Valid JSON, all required fields present | Proceed normally |
 | Valid JSON, optional `output_dir` missing | Set `output_dir` to null; Step 1d will re-scan |
 
@@ -240,12 +240,12 @@ When CLAUDE.md and MEMORY.md point to different paths (P1 vs P2) and at least on
 | state.json write fails | Abort with §4.1 message |
 | CLAUDE.md write fails | Warn (§4.2 message). Continue. |
 | MEMORY.md write fails | Warn (§4.3 message). Continue. |
-| §7 migration `mv` fails | Warn: `⚠️ state.json 从 <old> 迁移到 <canonical> 失败：<error>. 仍按旧路径运行`. Continue. |
-| §7 migration `rm --` of loser fails | Warn: `⚠️ 旧 state.json <loser> 删除失败：<error>. 下次 /rep2me 会再次检测到漂移`. Continue. |
+| §7 migration `mv` fails | Warn: `⚠️ state.json migration from <old> to <canonical> failed: <error>. Continuing on the old path`. Continue. |
+| §7 migration `rm --` of loser fails | Warn: `⚠️ Failed to delete old state.json <loser>: <error>. Next /rep2me will detect drift again`. Continue. |
 
 ### 5.5 Concurrent runs
 
-Document in user-facing error / SKILL.md tips: "不要在同一个项目的两个 Claude Code session 中同时跑 /rep2me. 会话 A 和 B 的状态会以 last-writer-wins 互相覆盖."
+Document in user-facing error / SKILL.md tips: "Do not run /rep2me in two Claude Code sessions for the same project simultaneously. The state of sessions A and B will overwrite each other in last-writer-wins fashion."
 
 Even with this warning, all writes use atomic-rename so partial corruption cannot occur. Last-writer-wins overwrite of the *whole file* is the documented failure mode.
 
@@ -367,12 +367,12 @@ Implementation must pass these checks (run as `bash tests/rep2me-state-resolutio
 
 - CLAUDE.md marker points to `<project_root>/.claude/.rep2me/state.json`
 - `<project_root>/.claude/.rep2me/` does not exist (parent gone, project moved)
-- Verify: error message references "父目录缺失" and "请删除 CLAUDE.md 的 rep2me block"
+- Verify: error message references "parent directory missing" and "delete the rep2me block in CLAUDE.md"
 
 ### 8.7 Path typo outside project_root
 
 - CLAUDE.md marker points to `/some/other/project/.claude/.rep2me/state.json`
-- Verify: abort with "P 在 <project_root>/ 之外，疑似 CLAUDE.md 路径写错"
+- Verify: abort with "P is outside <project_root>/; the CLAUDE.md marker likely has a wrong path"
 
 ### 8.8 Drift unification (newer wins)
 
@@ -409,7 +409,7 @@ Implementation must pass these checks (run as `bash tests/rep2me-state-resolutio
 | Step 1b Read | Replace `<cwd>/.claude/.rep2me` with the §3 resolution chain + §2 project-root resolution |
 | Step 1c First Run | Add sub-steps 4.1 / 4.2 / 4.3 (state.json / CLAUDE.md / MEMORY.md) with atomic-write semantics; reference §4.5 for Q1/Q2 re-prompt rules |
 | Step 1d Output Dir | Replace `find "$PWD"` with `find "<project_root>"`; reset stale output_dir to null before scan |
-| Step 5 Output | Append `🔧 state 配置变更` sub-section on migration / drift events |
+| Step 5 Output | Append `🔧 State configuration change` sub-section on migration / drift events |
 | Step 6 Write | Replace bash `cat > EOF` block with the §4.1 atomic-rename; add CLAUDE.md Edit (§4.2) + MEMORY.md Edit (§4.3) |
 | "State File Location" | Rename to "Project State Resolution", rewrite per §2 + §3 + §5 |
 | "Field Definition" | Preserve `output_dir` (back-compat, written by Step 1d); no new fields; no `state_file_mtime` |

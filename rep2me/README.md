@@ -111,10 +111,10 @@ After installation, invoke the skill from any conversation:
 
 ```
 /rep2me                   # default: cover since last report
-/rep2me 本周              # this week
+/rep2me this week         # this week
 /rep2me today             # today only
-/rep2me 6月1日以来        # since a specific date (natural language)
-/rep2me 最近 3 个 commit   # by commit count
+/rep2me since June 1      # since a specific date (natural language)
+/rep2me last 3 commits   # by commit count
 ```
 
 The `$ARGUMENTS` placeholder receives whatever you type after `/rep2me` and gets resolved in Step 1a of the workflow.

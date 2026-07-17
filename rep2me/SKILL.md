@@ -34,10 +34,10 @@ In Claude Code, `/rep2me this week` passes `this week` as `$ARGUMENTS`. In ZCode
 | `$ARGUMENTS` form | Window start | Notes |
 |---|---|---|
 | empty / "default" | `state.json.last_reported_at` | first-run with no state jumps to 1c |
-| "this week" / "本周" | Monday 00:00 of current week (local TZ) | |
-| "today" / "今天" | Today 00:00 | |
-| "last N commits" / "最近 N 个 commit" | time of earliest `git log -N` commit | |
-| "since YYYY-MM-DD" / "YYYY-MM-DD 以来" | that date 00:00 | |
+| "this week" | Monday 00:00 of current week (local TZ) | |
+| "today" | Today 00:00 | |
+| "last N commits" | time of earliest `git log -N` commit | |
+| "since YYYY-MM-DD" | that date 00:00 | |
 | free text (date / SHA / natural language) | model interprets + asks user to confirm | |
 
 Unparseable / ambiguous → list the five categories above and ask the user to pick. Do NOT guess.
@@ -61,7 +61,7 @@ Two questions, in order. **Do NOT skip either. Do NOT guess.**
 | Code | Language |
 |---|---|
 | `en` | English |
-| `zh` | Chinese (中文) |
+| `zh` | Chinese |
 
 If the user wants another language (e.g. `ja`, `ko`, `fr`), accept a free-form answer and use the BCP-47 code in state.json.
 
@@ -400,7 +400,7 @@ mv "$TMP" "$P"
 If the `mv` fails, output and exit:
 
 ```
-❌ state.json 写入失败（<stderr>）。请确认 <dirname P>/ 目录可写后重试。CLAUDE.md / MEMORY.md 未写入。
+❌ state.json write failed (<stderr>). Confirm <dirname P>/ is writable, then retry. CLAUDE.md / MEMORY.md were not written.
 ```
 
 CLAUDE.md / MEMORY.md must not be written if state.json failed.
@@ -444,7 +444,7 @@ else
 fi
 ```
 
-If the `Write`/`Bash` invocation fails (permission denied, disk full): output `⚠️ CLAUDE.md 写入失败（<error>），下次 /rep2me 可能需要重新初始化` and continue.
+If the `Write`/`Bash` invocation fails (permission denied, disk full): output `⚠️ CLAUDE.md write failed (<error>); next /rep2me may need to re-initialize` and continue.
 
 Multiple rep2me blocks in CLAUDE.md: log `⚠️ Multiple rep2me blocks in CLAUDE.md; keeping first`; update first; tell user to remove duplicates.
 
@@ -475,7 +475,7 @@ If the file already exists with the same content, no-op. If it exists with a dif
 - If old_string not found: append at end of MEMORY.md (one-line append)
 ```
 
-If the `Write`/`Edit` fails: output `⚠️ MEMORY.md 写入失败（<error>），跨机器恢复能力受限` and continue.
+If the `Write`/`Edit` fails: output `⚠️ MEMORY.md write failed (<error>); cross-machine recovery is limited` and continue.
 
 Multiple index lines in MEMORY.md: replace the first; log `⚠️ Multiple rep2me index lines in MEMORY.md; please remove duplicates`.
 
@@ -530,16 +530,16 @@ Q1 (language) and Q2 (window start) prompts fire **only** when state.json was ju
 | Condition | Pre-check | Action |
 |---|---|---|
 | P parent dir exists, no `state.json` | Validate P is under `<project_root>/` | Re-init at P (write state.json via §4, then CLAUDE.md + MEMORY.md) |
-| P parent dir exists, no `state.json` | P is NOT under `<project_root>/` (user typo or wrong project) | Abort: `❌ P=<P> 在 <project_root>/ 之外，疑似 CLAUDE.md 路径写错。请手动修复 marker 或删除 block 后重跑 /rep2me` |
-| P parent dir does not exist | — | Abort: `❌ 路径 P 失效（父目录缺失），可能项目被移动。请删除 CLAUDE.md 的 rep2me block 和 MEMORY.md 的 rep2me state path 行后重跑 /rep2me 重新初始化` |
+| P parent dir exists, no `state.json` | P is NOT under `<project_root>/` (user typo or wrong project) | Abort: `❌ P=<P> is outside <project_root>/; the CLAUDE.md marker likely has a wrong path. Manually repair the marker or delete the block, then re-run /rep2me` |
+| P parent dir does not exist | — | Abort: `❌ Path P is invalid (parent directory missing); the project may have been moved. Delete the rep2me block in CLAUDE.md and the rep2me state path line in MEMORY.md, then re-run /rep2me to re-initialize` |
 | `output_dir` recorded in state.json does not exist | — | Reset `output_dir` to null; re-run Step 1d scan |
 
 ### state.json corruption
 
 | Condition | Action |
 |---|---|
-| File exists, not valid JSON | Abort: `❌ P 处 state.json 损坏：<error>。请备份后 rm 后重跑 /rep2me 重新初始化` |
-| Valid JSON, missing `last_reported_at` / `report_count` | Abort: `❌ state.json 字段缺失 X，需手动处理` (do not auto-fill) |
+| File exists, not valid JSON | Abort: `❌ state.json at P is corrupt: <error>. Back it up, then rm it and re-run /rep2me to re-initialize` |
+| Valid JSON, missing `last_reported_at` / `report_count` | Abort: `❌ state.json is missing field X; manual handling required` (do not auto-fill) |
 | Valid JSON, all required fields present | Proceed normally |
 | Valid JSON, optional `output_dir` missing | Set `output_dir` to null; Step 1d will re-scan |
 
