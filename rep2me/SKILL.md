@@ -81,8 +81,6 @@ When `state.json.output_dir` is unset, scan the project for previously-written r
 ```bash
 find "<project_root>" -maxdepth 5 \( \
     -path "*/node_modules" -o -path "*/.git" \
-    -o -path "*/.claude/.rep2me/state.json" \
-    -o -path "*/.claude/.rep2me/notes" \
     -o -path "*/venv" -o -path "*/.venv" \
     -o -path "*/__pycache__" -o -path "*/build" -o -path "*/dist" \
   \) -prune -o -type f \( \
@@ -420,7 +418,7 @@ A three-line HTML-comment block at `<project_root>/CLAUDE.md`:
 **Concrete bash** (use the `Bash` tool with this heredoc):
 
 ```bash
-CLAUDE_MD="<project_root>/CLAUDE_md"
+CLAUDE_MD="<project_root>/CLAUDE.md"
 BLOCK="<!-- rep2me:start -->
 <!-- rep2me-state: $P -->
 <!-- rep2me:end -->"
@@ -448,15 +446,7 @@ fi
 
 If the `Write`/`Bash` invocation fails (permission denied, disk full): output `⚠️ CLAUDE.md 写入失败（<error>），下次 /rep2me 可能需要重新初始化` and continue.
 
-Edge cases:
-
-| Current state | Behavior |
-|---|---|
-| File does not exist | Create with block only |
-| File exists, no `rep2me:start` block | Append block at end |
-| File exists, block with same path | No-op (idempotent) |
-| File exists, block with different path | Replace path inside block |
-| File exists, ≥2 blocks | Log `⚠️ Multiple rep2me blocks in CLAUDE.md; keeping first`; update first; tell user to remove duplicates |
+Multiple rep2me blocks in CLAUDE.md: log `⚠️ Multiple rep2me blocks in CLAUDE.md; keeping first`; update first; tell user to remove duplicates.
 
 ### 4.3 MEMORY.md fact (must attempt; warn if fails)
 
@@ -485,18 +475,9 @@ If the file already exists with the same content, no-op. If it exists with a dif
 - If old_string not found: append at end of MEMORY.md (one-line append)
 ```
 
-Edge cases:
-
-| Current state | Behavior |
-|---|---|
-| MEMORY.md has no `rep2me state path` line | Append the index line |
-| MEMORY.md has one line, path = P | No-op |
-| MEMORY.md has one line, path ≠ P | Edit: replace the path portion |
-| MEMORY.md has multiple lines | Edit: replace the first; log `⚠️ Multiple rep2me index lines in MEMORY.md; please remove duplicates` |
-
 If the `Write`/`Edit` fails: output `⚠️ MEMORY.md 写入失败（<error>），跨机器恢复能力受限` and continue.
 
-**Retry on every run:** Even when §3 resolved P from CLAUDE.md (not first-run), still attempt the MEMORY.md write idempotently. A transient failure on run N is repaired on run N+1.
+Multiple index lines in MEMORY.md: replace the first; log `⚠️ Multiple rep2me index lines in MEMORY.md; please remove duplicates`.
 
 ### 4.4 Post-write verification
 
@@ -518,28 +499,18 @@ if ! grep -qF "<!-- rep2me-state: $P -->" "$CLAUDE_MD" 2>/dev/null; then
     ok=false
 fi
 
-# 4.4c: MEMORY.md index line present (only required on first run)
-if [[ -n "${first_run:-}" ]]; then
-    if ! grep -qF "rep2me state path](rep2me-state-path.md) — $P" ~/.claude/memory/MEMORY.md 2>/dev/null        && ! grep -qrF "rep2me state path](rep2me-state-path.md) — $P" ~/.claude/projects/*/memory/MEMORY.md 2>/dev/null; then
-        echo "⚠️ MEMORY.md missing rep2me state path index line"
-        ok=false
-    fi
-fi
-
-# 4.4d: if any check failed, attempt repair
-if [[ "$ok" != "true" ]]; then
-    echo "🔧 Attempting repair: re-running writes that did not land..."
-    # Re-run §4.2 CLAUDE.md block write (idempotent — won't duplicate)
-    # Re-run §4.3 MEMORY.md fact write (idempotent — Edit replace)
-    # If still fails after repair: ABORT, do not generate the report
+# 4.4c: MEMORY.md index line present
+if ! grep -qrF "rep2me state path](rep2me-state-path.md) — $P" ~/.claude/projects/*/memory/MEMORY.md 2>/dev/null; then
+    echo "⚠️ MEMORY.md missing rep2me state path index line"
+    ok=false
 fi
 ```
 
-If post-write verification still fails after the repair attempt, **abort the run** with:
+If post-write verification fails, **abort the run** with:
 
 ```
 ❌ rep2me state configuration incomplete. state.json written to <P>, but
-CLAUDE.md marker and/or MEMORY.md index could not be created. Run `ls -la <project_root>/CLAUDE.md ~/.claude/memory/MEMORY.md` to diagnose, fix manually, then re-run /rep2me.
+CLAUDE.md marker and/or MEMORY.md index could not be created. Run `ls -la <project_root>/CLAUDE.md ~/.claude/projects/*/memory/MEMORY.md` to diagnose, fix manually, then re-run /rep2me.
 ```
 
 A successful state configuration (all three writes verified) is required before report generation proceeds.
