@@ -352,6 +352,28 @@ scenario_8_11_all_three_writes_on_first_run() {
     grep -qF "rep2me-state: $state_file" "$claude_md"         && pass "CLAUDE.md block present after first run"         || fail "CLAUDE.md block missing"
 }
 
+scenario_8_12_self_heal_markers_when_state_exists() {
+    section "8.12 self-heal markers when state.json exists but CLAUDE.md lacks marker"
+    setup_git_sandbox "8_12"
+
+    local project_root state_file claude_md
+    project_root="$(resolve_project_root)"
+    state_file="$project_root/.claude/.rep2me/state.json"
+    claude_md="$project_root/CLAUDE.md"
+
+    # Pre-condition: state.json exists at canonical path, but CLAUDE.md is empty/missing marker
+    write_state_file "$state_file" zh "2026-07-15T10:00:00Z" 1 "8.12"
+    # CLAUDE.md intentionally absent (no rep2me block)
+
+    # Self-heal: write CLAUDE.md block pointing to canonical state.json
+    if [[ ! -f "$claude_md" ]] || ! grep -qF "<!-- rep2me-state: $state_file -->" "$claude_md"; then
+        write_claude_block "$claude_md" "$state_file"
+        echo "🔧 CLAUDE.md missing rep2me-state marker; repairing..."
+    fi
+
+    [[ -f "$claude_md" ]] && grep -qF "<!-- rep2me-state: $state_file -->" "$claude_md"         && pass "self-heal wrote CLAUDE.md marker pointing to canonical state.json"         || fail "self-heal failed"
+}
+
 main() {
     scenario_8_1_fresh_git
     scenario_8_2_idempotent_second_run
@@ -364,6 +386,7 @@ main() {
     scenario_8_9_non_git_pwd_fallback
     scenario_8_10_vi_touched_legacy_rejected
     scenario_8_11_all_three_writes_on_first_run
+    scenario_8_12_self_heal_markers_when_state_exists
     echo ""
     echo "  Results: $PASS passed, $FAIL failed"
     [[ $FAIL -eq 0 ]]

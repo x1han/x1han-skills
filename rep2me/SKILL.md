@@ -339,10 +339,33 @@ Once `<project_root>` is known, the skill resolves the absolute state file path 
 |---|---|---|
 | 1 | `<project_root>/CLAUDE.md` — `<!-- rep2me-state: /abs/path -->` marker | absent → step 2 |
 | 2 | Project `MEMORY.md` — line beginning with `- [rep2me state path](rep2me-state-path.md) — ` | absent → step 3 |
-| 3 | `<project_root>/.claude/.rep2me/state.json` (does it exist on disk?) | exists → use; absent → step 4 |
+| 3 | `<project_root>/.claude/.rep2me/state.json` (does it exist on disk?) | exists → use + **self-heal missing markers** (see §3a); absent → step 4 |
 | 4 | **Migration scan** (see Migration section) — search legacy paths under `<project_root>` and `$PWD` | found candidate(s) → migrate + use; none found → first-run flow |
 
 After P is found, validate it (see Edge Cases). If the file is corrupt or missing required fields, abort with actionable error (do not silently re-init).
+
+### §3a. Marker self-heal (every successful resolution)
+
+> **If state.json exists at canonical path but the CLAUDE.md marker (R1) and/or MEMORY.md fact (R2) is missing, the skill MUST write the missing marker pointing to P.** This is not "first-run only" — every `/rep2me` invocation self-heals so the project stays portable across reinstalls, machine clones, and CLAUDE.md / MEMORY.md deletions.
+
+```bash
+# After P resolves from any source (R1/R2/R3/R4):
+
+# Self-heal CLAUDE.md if R1 marker missing
+if ! grep -qF "<!-- rep2me-state: $P -->" "<project_root>/CLAUDE.md" 2>/dev/null; then
+    # Invoke the §4.2 bash to write/update CLAUDE.md block (idempotent)
+    echo "🔧 CLAUDE.md missing rep2me-state marker; repairing..."
+    # [the §4.2 bash block runs here]
+fi
+
+# Self-heal MEMORY.md if R2 fact missing
+if ! grep -qrF "rep2me state path](rep2me-state-path.md) — $P" ~/.claude/projects/*/memory/ 2>/dev/null; then
+    echo "🔧 MEMORY.md missing rep2me state path fact; repairing..."
+    # [the §4.3 Write/Edit calls run here]
+fi
+```
+
+Self-heal failures warn but do not block report generation (consistent with §4.2/§4.3 behavior). Self-heal success is logged as `🔧 Repaired <file>` so the user can audit it.
 
 **Cross-cutting parser rules:**
 - If `<project_root>/CLAUDE.md` exists but the `<!-- rep2me:start -->` marker is present without `<!-- rep2me:end -->` (partial write, corruption), treat as "marker absent" → fall through to step 2. Log `⚠️ CLAUDE.md rep2me block corrupted (start without end); ignoring.`. Do **not** rewrite at a partial path.
