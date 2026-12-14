@@ -1,0 +1,198 @@
+# Default Scientific Figure Preflight Profile (1:1 Adobe Illustrator-Ready sRGB Baseline)
+# Override any field via `--profile custom_profile.yaml` without editing tool code.
+
+profile_name: "scientific-1to1-illustrator-srgb"
+
+fonts:
+  # Match by stripping 6-char subset tag (`^[A-Z]{6}+`) before checking prefixes.
+  allowed_text_prefixes:
+    - "Arial"
+    - "Helvetica"
+  allowed_formula_prefixes:
+    - "TimesNewRoman"
+    - "Times-Roman"
+    - "Times-Italic"
+    - "Times-Bold"
+    - "Symbol"
+    - "CambriaMath"
+    - "Cambria"
+    - "STIX"
+  forbidden_fallback_prefixes:
+    - "DejaVu"
+    - "Liberation"
+    - "SimSun"
+    - "NSimSun"
+    - "DengXian"
+    - "MicrosoftYaHei"
+    - "PingFang"
+    - "AdobeSongStd"
+    - "AdobeHeitiStd"
+    - "FangSong"
+    - "KaiTi"
+  # Windows / cross-platform PostScript Name normalization table (`DisplayName -> [PostScriptName, Weight, Family]`)
+  postscript_normalization:
+    "Arial Regular": ["ArialMT", 400, "Arial"]
+    "ArialBold": ["Arial-BoldMT", 700, "Arial"]
+    "Arial Bold": ["Arial-BoldMT", 700, "Arial"]
+    "Arial Italic": ["Arial-ItalicMT", 400, "Arial"]
+    "Arial Bold Italic": ["Arial-BoldItalicMT", 700, "Arial"]
+  forbid_tounicode_dest_hex:
+    - "00a0" # non-breaking space accidentally replacing 0020
+    - "00ad" # soft hyphen accidentally replacing 002d
+    - "037e" # Greek question mark accidentally replacing 003b
+  allow_native_unicode_minus: true # Keep U+2212 when provided by whitelisted font
+  type0_width_audit:
+    max_mismatch_ratio: 0.20
+    width_tolerance_thousandths: 0.25
+    min_checked_glyphs: 4
+    warn_missing_cidtogid_min_glyphs: 20
+
+typography:
+  # Fixed semantic font & size targets at 1:1 physical publication size (mm/inch).
+  # Machine validation keeps only +-0.05 pt tolerance for PDF float serialization drift.
+  hard_min_pt: 6.0
+  size_tolerance_pt: 0.05
+  strict_fixed_style: false # false: >= 6.0pt off-grid font sizes warn (isotropic off-grid / (1.0, 2.50]pt line widths always block as Error); true / `--strict-fixed-style`: block >= 6.0pt off-grid font sizes too
+  strict_fixed_sizes: false # Backward-compatible alias for `strict_fixed_style`
+  require_bold_panel_labels: true
+  # Panel-label anchor detection. Default accepts `A`, `B1`, `(C)`, `D.`, `E:`, `F)` and
+  # roman numerals (`IV`, `IX`, `XII`); it deliberately rejects capitalised words ("Fig",
+  # "The") and multi-letter non-roman labels ("AB", "ABC") so ordinary bold text is never
+  # mistaken for a panel anchor. Enable lowercase only for manuscripts that label panels
+  # `a`/`b`/`c` -- biology post-hoc grouping letters are usually bold too, so this stays off
+  # by default. Figures with multi-letter labels should ship a `<stem>.layout.json` manifest.
+  panel_label_allow_lowercase: false
+  fixed_roles:
+    panel_label:        { family: "Arial", weight: "Bold",    ps: "Arial-BoldMT",             size_pt: 12.0 }
+    panel_title:        { family: "Arial", weight: "Bold",    ps: "Arial-BoldMT",             size_pt: 8.0 }
+    axis_title:         { family: "Arial", weight: "Regular", ps: "ArialMT",                  size_pt: 8.0 }
+    legend_title:       { family: "Arial", weight: "Bold",    ps: "Arial-BoldMT",             size_pt: 7.0 }
+    tick_and_legend:    { family: "Arial", weight: "Regular", ps: "ArialMT",                  size_pt: 7.0 }
+    compact_annotation: { family: "Arial", weight: "Regular", ps: "ArialMT",                  size_pt: 6.0 }
+    stat_italic:        { family: "Arial", weight: "Italic",  ps: "Arial-ItalicMT",           size_pt: 6.0 }
+    formula_main:       { family: "TimesNewRoman", weight: "Italic", ps: "TimesNewRomanPS-ItalicMT", size_pt: 8.0 }
+    formula_script:     { family: "TimesNewRoman", weight: "Italic", ps: "TimesNewRomanPS-ItalicMT", size_pt: 6.0 }
+  allowed_fixed_sizes_by_style:
+    bold:    [12.0, 8.0, 7.0]
+    regular: [8.0, 7.0, 6.0]
+    italic:  [8.0, 6.0]
+    formula: [8.0, 6.0]
+  text_fragmentation:
+    tj_min_numbers: 3
+    tj_min_strings: 4
+    tj_short_ratio: 0.75
+    td_min_steps: 3
+    td_max_dy_em: 0.1
+    td_max_dx_em: 1.5
+    cross_bt_min_chars: 4
+    cross_bt_max_gap_em: 0.55
+    warn_type0_midline_switches: true
+    consolidate_midline_type0_switches: true
+    forbid_midline_type0_switches: true
+    forbid_combining_mn_in_text_runs: true
+    forbid_type0_ascii_words: false
+    type0_ascii_min_word_len: 3
+    type0_ascii_min_total_alpha: 4
+
+geometry_and_color:
+  min_line_width_error_pt: 0.25 # Error if stroked width < 0.25 pt (includes 0 pt hairline)
+  max_line_width_pt: 1.0        # Cap line widths at <= 1.0 pt
+  allowed_fixed_line_widths_pt: [0.25, 0.5, 0.75, 1.0] # Fixed tiers: 0.25 (light/minor), 0.5 (axes/ticks/err/box/ref), 0.75 (secondary), 1.0 (data)
+  line_width_tolerance_pt: 0.02 # PDF float serialization tolerance around fixed line-width tiers
+  stroke_auto_quantize:
+    enabled: true
+    breakpoints_pt: [[0.375, 0.25], [0.625, 0.5], [0.875, 0.75], [2.50, 1.0]]
+    exempt_above_pt: 2.50
+    anisotropy_max_ratio: 0.02
+    bake_pure_vector_anisotropic_forms: true
+  bar_stroke_width_pt: 0.0      # Bar charts locked to unstroked 0 pt fill-only rectangles
+  major_tick_length_pt: 3.0     # Outward major tick length target
+  minor_tick_length_pt: 1.5     # Outward minor tick length target
+  tick_pad_pt: 2.0              # Spacing between tick tips and tick labels
+  dash_ref_pt: [3.0, 2.0]       # Fixed reference-line dash pattern
+  dash_secondary_pt: [2.0, 1.5] # Fixed secondary-line dash pattern
+  scatter_diameter_pt: [3.0, 1.5] # Fixed scatter marker diameters (low/medium-high density)
+  clean_degenerate_tick_bars: true # Rewrite collinear B/B* ticks -> S and strip degenerate zero-area f/F bars
+  forbid_cmyk_rgb_mix: true     # Error on DeviceRGB + DeviceCMYK mix; DeviceGray + DeviceRGB allowed
+  convert_pure_k_cmyk_to_gray: true # Losslessly rewrite pure-K CMYK (C=M=Y=0) to DeviceGray (1-K) in `sanitize`
+  forbid_non_normal_blend: true # Error on /BM other than /Normal
+  warn_knockout_groups: true    # Warning on nested /Group /K true transparency groups
+  scatter_vector_warn: 5000     # Warning: suggest rasterized=True above 5,000 vector primitives
+  scatter_vector_strong_warn: 20000
+  suspected_outlined_text_min_glyph_paths: 40
+  max_file_bytes: 5000000
+  # Ceiling for a RE-CAST (reflowed) panel's decoupled anisotropy.  A panel whose
+  # affine is anisotropic beyond this ratio distorts the data geometry, so
+  # `compose` / `gate` block it unless `--waive-anisotropy <stem>:<reason>` is passed.
+  max_reflow_anisotropy_ratio: 0.40
+
+white_background:
+  auto_strip_min_coverage_ratio: 0.90 # >=90% of page or axes area at bottommost Z-order, unstroked pure white
+  max_pixel_diff_after_strip: 0       # Must remain pixel-identical on alpha=False 300 dpi render
+
+raster:
+  min_effective_dpi: 300.0
+  recommended_dpi: 600.0
+  forbid_lossy_codecs:
+    - "/DCTDecode" # JPEG
+    - "/JPXDecode" # JPEG2000
+
+clip_release:
+  outer_clip_release_max_diff: 2
+  outer_clip_aa_max_delta: 8
+  outer_clip_edge_aa_max_delta: 64
+  outer_clip_min_page_area_ratio: 0.85
+  internal_axes_expand_level: "warning"
+  canvas_margin_pt: 50.0
+  max_render_dim_px: 2800
+
+layout_and_drift:
+  margin_min_pt: 2.0
+  text_collision_overlap_min_pt: 1.5
+  text_artwork_overlap_warn_px: 12
+  paired_png_ssim_warn_threshold: 0.75
+  paired_png_ssim_hard_warn_threshold: 0.35
+  paired_png_mtime_warn_sec: 60.0
+  single_panel_max_width_mm: 200.0
+  single_panel_max_height_mm: 220.0
+
+layout:
+  page_print_width_mm: 180.0
+  page_margin_mm: 15.0
+  max_page_height_mm: 257.0
+  col_gap_mm: 5.0
+  row_gap_mm: 6.0
+  min_row_fill_ratio: 0.88
+  min_solo_panel_aspect: 2.0
+  min_solo_plot_fill_ratio: 0.72
+  side_legend_max_plot_fraction: 0.65
+  max_cross_panel_font_ratio: 1.25
+  max_edge_align_err_pt: 2.0
+  # Intra-row equal-height gate (Domain 9).  Compared against the manifest
+  # `cell` (`rect_td`) HEIGHTS of the panels in one row.
+  max_intra_row_height_delta_pt: 2.0
+  trim_outer_whitespace: true
+  trim_pad_pt: 1.75
+  policy:
+    main:
+      row_fill_below_min: error
+      solo_conventional_row: error
+      solo_plot_fill_below_min: error
+      side_legend_disguised_fill: error
+      cross_panel_font_ratio_exceeded: error
+      row_overflow_or_margin_violation: error
+      edge_alignment_drift: warning
+      intra_row_height_mismatch: error
+    supp:
+      row_fill_below_min: warning
+      solo_conventional_row: warning
+      solo_plot_fill_below_min: warning
+      side_legend_disguised_fill: error
+      cross_panel_font_ratio_exceeded: warning
+      row_overflow_or_margin_violation: error
+      edge_alignment_drift: warning
+      intra_row_height_mismatch: warning
+
+privacy_and_custom_checks:
+  # Populate project-specific forbidden strings or sample IDs in an external project profile only.
+  forbidden_tokens: []

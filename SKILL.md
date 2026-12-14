@@ -1,6 +1,6 @@
 ---
 name: x1han-skills
-description: Router for the x1han skill collection. Use when a request involves multi-file refactoring or a refactor plan, architecture boundary review, git worktree cleanup, cloning a repo to patch upstream, small-project structure, game project layering, a reusable project code map, turning a vague request into a spec followed by autonomous execution, manuscript citations or Introduction/Discussion derivation, a multi-audience work report, an image-generation prompt, or Xray VPS node repair — and you must decide which bundled skill applies. Dispatches to one sub-skill and then gets out of the way; never acts as a substitute for it.
+description: Router for the x1han skill collection. Use when a request involves multi-file refactoring or a refactor plan, architecture boundary review, git worktree cleanup, cloning a repo to patch upstream, small-project structure, game project layering, a reusable project code map, manuscript citations or Introduction/Discussion derivation, scientific PDF figure preflight for print, Obsidian study notes, a multi-audience work report, an image-generation prompt, or Xray VPS node repair — and you must decide which bundled skill applies. Dispatches to one sub-skill and then gets out of the way; never acts as a substitute for it.
 type: router
 ---
 
@@ -41,10 +41,11 @@ Confirm the file exists before relying on it. If a routed sub-skill is absent, r
 | Structuring a small project: shipped code vs. workspace material, git ownership, worktrees, path migration, project instructions | `miniproj-arcguide` | Layout and ownership |
 | A game repository spanning client, web, backend, shared contracts, gameplay systems, especially when code, docs and target architecture disagree | `game-architecture-rules` | Domain-specific layering |
 | Produce and save a reusable project code map for onboarding, refactor, architecture review, debugging or impact analysis | `project-code-mapper` | GitNexus + CodeGraph; the deliverable is the saved map |
-| Turn a vague request into durable spec/plan documents, then run an autonomous fix-verify loop until genuinely done | `claude-yolo-until-done` | Claude Code with hooks, worker/watcher |
 | Manuscript citations: claim-level provenance, stable document-level numbering, reusable paper identity, evidence-depth gates | `consensus-citation-mapping` | Needs the consensus tooling |
 | A manuscript has Results only and needs Introduction and Discussion derived, with citation state prebuilt | `results-to-introduction-discussion` | Stage-0 for the skill above |
+| Scientific PDF figures to prepare, rearrange, edit or preflight for print and Illustrator: panel layout, supplemental figures, native text, paired genomic axes, Cairo export, clipping, font repair, figure QA | `scientific-figure-preflight` | Has scripts and tests; 科研绘图、论文组图、可编辑 PDF |
 | Status report, weekly recap, "what did I do", one work summary written for three audiences at once | `rep2me` | Always three reports, never one |
+| Obsidian study notes needing durable Markdown records plus visual HTML study pages with formulas, diagrams, tables or learning-oriented concept views | `obsidian-vistudy-notes` | Markdown records plus generated HTML pages |
 | A rough image idea that needs clarifying questions, a structured brief and a final English prompt | `gpt-image-producer` | Prompt production, not image generation |
 | An Xray-based VPS proxy stack lost node reachability, or Windows and the VPS resolve SS node hostnames differently | `vps-xray-repair` | Has scripts and agents |
 
@@ -72,7 +73,6 @@ Any other combination needs a reason you can state in one sentence. "Both seemed
 
 ## Not skills
 
-- `docs/` — design notes for this collection. Not a routable target.
 - `experimental/` — present on some branches only. Vendored upstream code kept as an artefact, including its own nested skill folders. Those belong to that project, not to this router. If the directory exists, never route into it from here.
 
 ## Do not

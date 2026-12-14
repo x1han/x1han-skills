@@ -9,8 +9,7 @@ Each skill lives in its own directory with its own `SKILL.md`, own references an
 ```
 x1han-skills/
 ├── SKILL.md                      # router: pick one sub-skill, then hand over
-├── <sub-skill>/SKILL.md          # 15 self-contained skills
-├── docs/                         # design notes for this collection
+├── <sub-skill>/SKILL.md          # 16 self-contained skills
 └── .gitignore
 ```
 
@@ -28,18 +27,19 @@ Either way, a sub-skill's own rules outrank the router. If they disagree, the su
 
 | Directory | Use it when |
 |---|---|
-| `claude-yolo-until-done` | A vague request should become durable spec/plan docs, then run an autonomous fix-verify loop until genuinely done |
 | `clone-develop-patch` | Copy repo A to path B as repo B, develop only in B, export a patch for upstream review |
 | `consensus-citation-mapping` | Manuscript citations need claim-level provenance, stable document-level numbering, reusable paper identity, evidence-depth gates |
 | `game-architecture-rules` | A game repo spans client, web, backend, shared contracts and gameplay systems, especially when code, docs and target architecture disagree |
 | `gpt-image-producer` | A rough image idea needs clarifying questions, a structured brief and a final English prompt |
 | `miniproj-arcguide` | Structuring a small project: shipped code vs. workspace material, git ownership, worktrees, path migration, project instructions |
+| `obsidian-vistudy-notes` | Obsidian study notes needing durable Markdown records plus visual HTML study pages with formulas, diagrams, tables or concept views |
 | `project-code-mapper` | The deliverable is a saved, reusable project code map for onboarding, refactor, architecture review, debugging or impact analysis |
 | `refactor` | Editing existing code now: extract functions, rename, break up a god function, tighten types, remove smells |
 | `refactor-method-complexity-reduce` | One method's cognitive complexity is over a threshold and needs helper extraction |
 | `refactor-plan` | A multi-file refactor needs a plan, a sequence and a scope before any code changes |
 | `rep2me` | A status report, weekly recap or "what did I do" — written for three audiences at once, never just one |
 | `results-to-introduction-discussion` | A manuscript has Results only and needs Introduction and Discussion derived, with citation state prebuilt |
+| `scientific-figure-preflight` | Scientific PDF figures to prepare, rearrange, edit or preflight for print and Illustrator: panel layout, supplemental figures, native text, paired axes, Cairo export, clipping, font repair, QA |
 | `senior-architecture-guardrails` | Reviewing or approving a non-trivial change where ownership, boundaries, state flow, control flow or maintainability is at risk |
 | `vps-xray-repair` | An Xray-based VPS proxy stack lost node reachability, or Windows and the VPS resolve SS node hostnames differently |
 | `wt-worktree-manager` | Many worktrees to audit, clean, remove, or promote as merge candidates |
@@ -53,5 +53,4 @@ Either way, a sub-skill's own rules outrank the router. If they disagree, the su
 
 ## Notes
 
-- `docs/` holds design notes about this collection, not user-facing documentation for a skill.
 - There is no repository-wide `LICENSE` file. Skills that declare a licence do so in their own frontmatter.
